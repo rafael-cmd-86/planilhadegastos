@@ -133,43 +133,93 @@ window.addEventListener('DOMContentLoaded',function(){if(!window.React||!window.
 const {useState,useEffect,useRef,useMemo,useCallback} = React;
 
 // ── Constants ─────────────────────────────────────────────────────────────────
-// Categorias DEFAULT (semente) — podem ser estendidas pelo usuário
-const DEFAULT_CATS=['Alimentação','Alimentação Trabalho','Brownie','Casa','Cuidado pessoal','Diversos','Educação e aprendizado','Higiene','Impostos e taxas','Lazer','Medicamento','Moradia','Saúde e bem-estar','Transporte','Vestuário e acessórios','Viagem Japão'];
-const DEFAULT_CAT_EMOJI={'Alimentação':'🍽️','Alimentação Trabalho':'🥡','Brownie':'🍫','Casa':'🏠','Cuidado pessoal':'💅','Diversos':'📦','Educação e aprendizado':'📚','Higiene':'🧴','Impostos e taxas':'🧾','Lazer':'🎮','Medicamento':'💊','Moradia':'🏘️','Saúde e bem-estar':'💪','Transporte':'🚌','Vestuário e acessórios':'👕','Viagem Japão':'✈️','Quitação':'🤝','Receita':'💰'};
+// Categorias DEFAULT (semente) — as mesmas da lista suspensa da planilha, na mesma ordem
+const DEFAULT_CATS=['Moradia','Alimentação','Transporte','Saúde e bem-estar','Lazer','Higiene','Cuidado pessoal','Educação e aprendizado','Vestuário e acessórios','Impostos e taxas','Diversos','Casa','Medicamento','Viagem Japão','Brownie','Alimentação Trabalho','Snacks','Mercado','Delivery'];
+const DEFAULT_CAT_EMOJI={'Alimentação':'🍽️','Alimentação Trabalho':'🥡','Brownie':'🍫','Casa':'🏠','Cuidado pessoal':'💅','Diversos':'📦','Educação e aprendizado':'📚','Higiene':'🧴','Impostos e taxas':'🧾','Lazer':'🎮','Medicamento':'💊','Moradia':'🏘️','Saúde e bem-estar':'💪','Transporte':'🚌','Vestuário e acessórios':'👕','Viagem Japão':'✈️','Snacks':'🍿','Mercado':'🛒','Delivery':'🛵','Quitação':'🤝','Receita':'💰'};
 // Paleta vibrante e contrastante — cada cor é distinta visualmente
-const DEFAULT_CAT_COLOR={'Alimentação':'#ef4444','Alimentação Trabalho':'#f97316','Brownie':'#92400e','Casa':'#f59e0b','Cuidado pessoal':'#ec4899','Diversos':'#64748b','Educação e aprendizado':'#8b5cf6','Higiene':'#06b6d4','Impostos e taxas':'#dc2626','Lazer':'#a855f7','Medicamento':'#f43f5e','Moradia':'#3b82f6','Saúde e bem-estar':'#14b8a6','Transporte':'#fb923c','Vestuário e acessórios':'#d946ef','Viagem Japão':'#0ea5e9','Quitação':'#0a9e6e','Receita':'#22c55e'};
+const DEFAULT_CAT_COLOR={'Alimentação':'#ef4444','Alimentação Trabalho':'#f97316','Brownie':'#92400e','Casa':'#f59e0b','Cuidado pessoal':'#ec4899','Diversos':'#64748b','Educação e aprendizado':'#8b5cf6','Higiene':'#06b6d4','Impostos e taxas':'#dc2626','Lazer':'#a855f7','Medicamento':'#f43f5e','Moradia':'#3b82f6','Saúde e bem-estar':'#14b8a6','Transporte':'#fb923c','Vestuário e acessórios':'#d946ef','Viagem Japão':'#0ea5e9','Snacks':'#eab308','Mercado':'#84cc16','Delivery':'#6366f1','Quitação':'#0a9e6e','Receita':'#22c55e'};
 // Paleta de cores extra para novas categorias criadas pelo usuário
 const EXTRA_PALETTE=['#dc2626','#f97316','#facc15','#84cc16','#10b981','#06b6d4','#3b82f6','#6366f1','#a855f7','#d946ef','#ec4899','#f43f5e','#78716c','#0891b2','#7c3aed','#059669'];
 const EXTRA_EMOJIS=['📌','🎯','⭐','🔵','🔶','💎','🎁','📎','🔔','🎈','🛒','🎨','🎵','📱','💼','🎒'];
-function loadCatStore(){
+// Categorias e subcategorias ficam na aba "Categorias" da planilha, iguais nos dois
+// celulares. CAT_BASE é a última versão lida dela (guardada no aparelho para abrir
+// rápido). CAT_STORE é CAT_BASE mais o que os lançamentos usam e a aba não tem.
+// unsynced: categorias criadas só neste aparelho, antes de a aba existir.
+const RESERVED_CATS=['Quitação','Receita'];
+function loadCatBase(){
   try{
-    const s=JSON.parse(localStorage.getItem('gastos_cats_v1')||'null');
-    if(s&&Array.isArray(s.list))return s;
+    const s=JSON.parse(localStorage.getItem('gastos_cats_v2')||'null');
+    if(s&&Array.isArray(s.list)&&s.subs&&Array.isArray(s.unsynced))return s;
   }catch{}
-  return{list:[...DEFAULT_CATS],emoji:{...DEFAULT_CAT_EMOJI},color:{...DEFAULT_CAT_COLOR}};
+  const base={list:[...DEFAULT_CATS],emoji:{},color:{},subs:{},unsynced:[]};
+  try{
+    const old=JSON.parse(localStorage.getItem('gastos_cats_v1')||'null');
+    for(const c of old?.list||[]){
+      if(base.list.includes(c)||RESERVED_CATS.includes(c))continue;
+      base.list.push(c);
+      base.unsynced.push(c);
+      if(old.emoji?.[c])base.emoji[c]=old.emoji[c];
+      if(old.color?.[c])base.color[c]=old.color[c];
+    }
+  }catch{}
+  return base;
 }
-function saveCatStore(store){localStorage.setItem('gastos_cats_v1',JSON.stringify(store));}
-// Inclui categorias usadas na planilha que este aparelho ainda não conhece
-// (ex: criadas no outro celular), para aparecerem nos filtros e nas estimativas.
-function addCatsFromRows(rows){
-  const fixed=new Set(['Quitação','Receita']);
-  let changed=false;
-  for(const {categoria:c} of rows){
-    if(!c||fixed.has(c)||CAT_STORE.list.includes(c))continue;
-    CAT_STORE.list.push(c);
-    if(!CAT_STORE.emoji[c]&&!DEFAULT_CAT_EMOJI[c])CAT_STORE.emoji[c]='📌';
-    if(!CAT_STORE.color[c]&&!DEFAULT_CAT_COLOR[c])CAT_STORE.color[c]=EXTRA_PALETTE[CAT_STORE.list.length%EXTRA_PALETTE.length];
-    changed=true;
+function cloneCats(b){return JSON.parse(JSON.stringify(b));}
+// Junta o que veio da aba com o que só existe neste aparelho. Sem aba, vale o aparelho.
+function mergeCatBase(remote){
+  if(!remote)return cloneCats(CAT_BASE);
+  const b={...cloneCats(remote),unsynced:[]};
+  for(const c of CAT_BASE.unsynced){
+    if(b.list.includes(c))continue;
+    b.list.push(c);
+    b.unsynced.push(c);
+    if(CAT_BASE.emoji[c])b.emoji[c]=CAT_BASE.emoji[c];
+    if(CAT_BASE.color[c])b.color[c]=CAT_BASE.color[c];
   }
-  if(changed)saveCatStore(CAT_STORE);
+  return b;
 }
-// Refs globais — preenchidas via React state pelo App, lidas em qualquer lugar
-let CAT_STORE=loadCatStore();
+function buildCatStore(base,rows){
+  const s=cloneCats(base);
+  for(const {categoria:c,subcategoria:sub} of rows){
+    if(!c||RESERVED_CATS.includes(c))continue;
+    if(!s.list.includes(c)){
+      s.list.push(c);
+      if(!s.color[c]&&!DEFAULT_CAT_COLOR[c])s.color[c]=EXTRA_PALETTE[s.list.length%EXTRA_PALETTE.length];
+    }
+    if(sub&&!s.subs[c]?.includes(sub))(s.subs[c]=s.subs[c]||[]).push(sub);
+  }
+  return s;
+}
+let CAT_BASE=loadCatBase();
+let CAT_ROWS=[];
+let CAT_STORE=buildCatStore(CAT_BASE,CAT_ROWS);
+function setCatRows(rows){CAT_ROWS=rows;CAT_STORE=buildCatStore(CAT_BASE,rows);}
+function setCatBase(base){
+  CAT_BASE=base;
+  localStorage.setItem('gastos_cats_v2',JSON.stringify(base));
+  CAT_STORE=buildCatStore(base,CAT_ROWS);
+}
+function getSubs(c){return CAT_STORE.subs[c]||[];}
+// Confere um nome novo. Devolve a mensagem de erro, ou '' se estiver livre.
+function catNameError(nome,existing){
+  const key=v=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  if(!nome)return'Digite um nome.';
+  const dup=existing.find(c=>key(c)===key(nome));
+  return dup?`"${dup}" já existe.`:'';
+}
+// Pergunta o nome da subcategoria. Devolve '' se a pessoa desistir ou o nome não servir.
+function askSubName(cat,current=''){
+  const nome=(window.prompt(current?`Novo nome para "${current}":`:`Nova subcategoria de ${cat}:`,current)||'').trim();
+  if(!nome||nome===current)return'';
+  const erro=catNameError(nome,getSubs(cat).filter(x=>x!==current));
+  if(erro){alert(erro);return'';}
+  return nome;
+}
 // Versão "live" dos accessors usados pelos componentes
 function getCats(){return CAT_STORE.list;}
 function getCatEmoji(c){return CAT_STORE.emoji[c]||DEFAULT_CAT_EMOJI[c]||'📌';}
 function getCatColor(c){return CAT_STORE.color[c]||DEFAULT_CAT_COLOR[c]||'#64748b';}
-function getAllCats(){return[...CAT_STORE.list,'Quitação','Receita'];}
+function getAllCats(){return[...CAT_STORE.list,...RESERVED_CATS];}
 // Aliases para uso em JSX (escolha de objetos)
 const CAT_EMOJI=new Proxy({},{get:(_,k)=>getCatEmoji(k)});
 const CAT_COLOR=new Proxy({},{get:(_,k)=>getCatColor(k)});
@@ -288,7 +338,7 @@ function textToSheet(v){
   return/^([=+\-@'\d]|R\$|(true|false|verdadeiro|falso)$|(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez))/i.test(s)?"'"+s:s;
 }
 // Conteúdo original da linha, usado para confirmar que ela não mudou antes de gravar
-function rowKey(row){return JSON.stringify(Array.from({length:8},(_,i)=>String(row?.[i]??'')));}
+function rowKey(row){return JSON.stringify(Array.from({length:9},(_,i)=>String(row?.[i]??'')));}
 function cellStr(v){return String(v??'').trim();}
 
 class SheetsDB {
@@ -340,8 +390,8 @@ class SheetsDB {
   }
 
   async getAll(){
-    // Colunas: A Data | B Descrição | C Valor | D Categoria | E De quem | F Quem pagou | G Forma de pagamento | H Instituição
-    const rows=await this.readValues(`${SHEET_NAME}!A:H`);
+    // Colunas: A Data | B Descrição | C Valor | D Categoria | E De quem | F Quem pagou | G Forma de pagamento | H Instituição | I Subcategoria
+    const rows=await this.readValues(`${SHEET_NAME}!A:I`);
     const out=[],ignored=[];
     // O número da linha vem da posição real na planilha, contando linhas em branco
     rows.forEach((r,i)=>{
@@ -361,23 +411,33 @@ class SheetsDB {
         deQuem:cellStr(r[4]),
         quemPagou:cellStr(r[5]),
         forma:cellStr(r[6]),
-        instituicao:cellStr(r[7])
+        instituicao:cellStr(r[7]),
+        subcategoria:cellStr(r[8])
       });
     });
     this.ignoredRows=ignored;
     return out;
   }
 
+  // Põe o título na coluna I, se ela ainda não tiver um
+  async ensureSubHeader(){
+    if(this.subHeader)return;
+    const range=`${SHEET_NAME}!I1:I1`;
+    if(!cellStr((await this.readValues(range))[0]?.[0]))await this.api(`/values/${range}?valueInputOption=RAW`,'PUT',{values:[['Subcategoria']]});
+    this.subHeader=true;
+  }
+
   // Grava todos os lançamentos numa única operação: ou entram todos, ou nenhum
   async append(entries){
-    const values=entries.map(e=>[fmtDate(e.date),textToSheet(e.desc),valorToSheet(e.valor),normalizeCat(e.categoria),e.deQuem,e.quemPagou,textToSheet(e.forma),textToSheet(e.instituicao)]);
-    return this.api(`/values/${SHEET_NAME}!A:H:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,'POST',{values});
+    if(entries.some(e=>e.subcategoria))await this.ensureSubHeader();
+    const values=entries.map(e=>[fmtDate(e.date),textToSheet(e.desc),valorToSheet(e.valor),textToSheet(normalizeCat(e.categoria)),e.deQuem,e.quemPagou,textToSheet(e.forma),textToSheet(e.instituicao),textToSheet(e.subcategoria)]);
+    return this.api(`/values/${SHEET_NAME}!A:I:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,'POST',{values});
   }
 
   // Confere na planilha onde o lançamento está agora. A linha pode ter mudado de
   // lugar se alguém incluiu ou excluiu algo em outro aparelho.
   async locateRow(entry){
-    const rows=await this.readValues(`${SHEET_NAME}!A:H`);
+    const rows=await this.readValues(`${SHEET_NAME}!A:I`);
     if(rowKey(rows[entry._row-1])===entry._key)return entry._row;
     let best=0;
     rows.forEach((r,i)=>{
@@ -399,15 +459,17 @@ class SheetsDB {
       diff('date',fmtDate(updated.date)),
       diff('desc',textToSheet(updated.desc)),
       diff('valor',valorToSheet(updated.valor)),
-      diff('categoria',normalizeCat(updated.categoria)),
+      diff('categoria',textToSheet(normalizeCat(updated.categoria))),
       diff('deQuem',updated.deQuem),
       diff('quemPagou',updated.quemPagou),
       diff('forma',textToSheet(updated.forma)),
-      diff('instituicao',textToSheet(updated.instituicao))
+      diff('instituicao',textToSheet(updated.instituicao)),
+      diff('subcategoria',textToSheet(updated.subcategoria))
     ];
     if(row.every(v=>v===null))return;
+    if(row[8])await this.ensureSubHeader();
     const n=await this.locateRow(entry);
-    return this.api(`/values/${SHEET_NAME}!A${n}:H${n}?valueInputOption=USER_ENTERED`,'PUT',{values:[row]});
+    return this.api(`/values/${SHEET_NAME}!A${n}:I${n}?valueInputOption=USER_ENTERED`,'PUT',{values:[row]});
   }
 
   async delete(entry){
@@ -415,6 +477,49 @@ class SheetsDB {
     if(!sheet)throw new Error(`Aba "${SHEET_NAME}" não encontrada`);
     const n=await this.locateRow(entry);
     return this.api(':batchUpdate','POST',{requests:[{deleteDimension:{range:{sheetId:sheet.sheetId,dimension:'ROWS',startIndex:n-1,endIndex:n}}}]});
+  }
+
+  // ── Categorias ────────────────────────────────────────────────────────────────
+  // Aba "Categorias": Categoria | Subcategoria | Emoji | Cor, uma linha por subcategoria
+  // (ou uma só, com a coluna B vazia). Devolve null se a aba não existe ou está vazia.
+  async getCategorias(){
+    const rows=await this.readOptional('Categorias','Categorias!A:D')||[];
+    this.catRows=rows.length;
+    const b={list:[],emoji:{},color:{},subs:{}};
+    for(const r of rows.slice(1)){
+      const c=normalizeCat(r[0]),sub=cellStr(r[1]);
+      if(!c||RESERVED_CATS.includes(c))continue;
+      if(!b.list.includes(c))b.list.push(c);
+      if(cellStr(r[2]))b.emoji[c]=cellStr(r[2]);
+      if(/^#[0-9a-f]{6}$/i.test(cellStr(r[3])))b.color[c]=cellStr(r[3]);
+      if(sub&&!b.subs[c]?.includes(sub))(b.subs[c]=b.subs[c]||[]).push(sub);
+    }
+    return b.list.length?b:null;
+  }
+
+  // Aplica a mudança sobre o que está na planilha agora, para não desfazer o que foi
+  // criado no outro celular. rename={cat,from,to} troca também os lançamentos.
+  async saveCategorias(change,rename){
+    const base=mergeCatBase(await this.getCategorias());
+    change(base);
+    await this.ensureSheet('Categorias',['Categoria','Subcategoria','Emoji','Cor']);
+    const values=[['Categoria','Subcategoria','Emoji','Cor']];
+    for(const c of base.list){
+      const subs=base.subs[c]?.length?base.subs[c]:[''];
+      for(const sub of subs)values.push([c,sub,base.emoji[c]||DEFAULT_CAT_EMOJI[c]||'📌',base.color[c]||DEFAULT_CAT_COLOR[c]||'#64748b']);
+    }
+    // Linhas em branco apagam as sobras quando a lista diminui
+    while(values.length<this.catRows)values.push(['','','','']);
+    const data=[{range:`Categorias!A1:D${values.length}`,values}];
+    if(rename){
+      const rows=await this.readValues(`${SHEET_NAME}!A:I`);
+      rows.forEach((r,i)=>{
+        if(i>0&&normalizeCat(r[3])===rename.cat&&cellStr(r[8])===rename.from)data.push({range:`${SHEET_NAME}!I${i+1}`,values:[[rename.to]]});
+      });
+    }
+    await this.api('/values:batchUpdate','POST',{valueInputOption:'RAW',data});
+    base.unsynced=[];
+    setCatBase(base);
   }
 
   // ── Budget sheet helpers ──────────────────────────────────────────────────────
@@ -1204,7 +1309,7 @@ function SetupScreen({onDone}){
           </div>
         </div>
         <div style={{background:'var(--conj-bg)',border:'1.5px solid var(--conj-border)',borderRadius:12,padding:12,marginBottom:20,fontSize:12,color:'var(--text2)'}}>
-          <strong style={{color:'var(--conj)'}}>📋 Estrutura da planilha:</strong> A aba precisa se chamar <strong>"Base de dados"</strong> com colunas: Data | Descrição | Valor | Categoria | De quem? | Quem pagou? | Forma de pagamento | Instituição<br/>
+          <strong style={{color:'var(--conj)'}}>📋 Estrutura da planilha:</strong> A aba precisa se chamar <strong>"Base de dados"</strong> com colunas: Data | Descrição | Valor | Categoria | De quem? | Quem pagou? | Forma de pagamento | Instituição | Subcategoria<br/>
           <span style={{marginTop:4,display:'block'}}>As abas <strong>"Orçamentos"</strong> (orçamentos e estimativas) e <strong>"Cofrinhos"</strong> (dinheiro guardado) são criadas automaticamente.</span>
         </div>
         <div style={{background:'var(--bg3)',border:'1.5px solid var(--border2)',borderRadius:12,padding:12,marginBottom:20,fontSize:12,color:'var(--text2)'}}>
@@ -1346,8 +1451,28 @@ function QuitacaoModal({onClose,onSave,debt,data,preSelMonth}){
   );
 }
 
+// ── Campo de subcategoria ─────────────────────────────────────────────────────
+// Mostra só as subcategorias da categoria escolhida
+function SubcategoriaField({cat,value,onChange,catActions}){
+  const subs=getSubs(cat);
+  async function criar(){
+    const nome=askSubName(cat);
+    if(nome&&await catActions.addSub(cat,nome))onChange(nome);
+  }
+  return(
+    <div className="field">
+      <div className="fl">Subcategoria</div>
+      <select className="fi" aria-label="Subcategoria" value={value||''} onChange={e=>e.target.value==='__add__'?criar():onChange(e.target.value)}>
+        <option value="">— sem subcategoria —</option>
+        {(value&&!subs.includes(value)?[...subs,value]:subs).map(x=><option key={x} value={x}>{x}</option>)}
+        <option value="__add__" style={{fontWeight:'bold',color:'var(--accent)'}}>+ Nova subcategoria…</option>
+      </select>
+    </div>
+  );
+}
+
 // ── Edit/Delete Modal ─────────────────────────────────────────────────────────
-function EditModal({entry,onClose,onSave,onDelete}){
+function EditModal({entry,onClose,onSave,onDelete,catActions}){
   useBackButton(onClose);
   const [form,setForm]=useState({...entry,valor:entry.valor!=null?String(entry.valor):''});
   const [payVersion,setPayVersion]=useState(0);
@@ -1382,11 +1507,12 @@ function EditModal({entry,onClose,onSave,onDelete}){
         </div>
         <div className="field">
           <div className="fl">Categoria</div>
-          <select className="fi" value={form.categoria} onChange={e=>set('categoria',e.target.value)}>
+          <select className="fi" value={form.categoria} onChange={e=>setForm(f=>({...f,categoria:e.target.value,subcategoria:e.target.value===entry.categoria?entry.subcategoria:''}))}>
             {!form.categoria&&<option value="">— sem categoria —</option>}
-            {withCurrent(getAllCats(),form.categoria).slice().sort((a,b)=>a.localeCompare(b,'pt-BR')).map(c=><option key={c} value={c}>{getCatEmoji(c)} {c}</option>)}
+            {withCurrent(getAllCats(),form.categoria).map(c=><option key={c} value={c}>{getCatEmoji(c)} {c}</option>)}
           </select>
         </div>
+        {isGasto&&form.categoria&&<SubcategoriaField cat={form.categoria} value={form.subcategoria} onChange={v=>set('subcategoria',v)} catActions={catActions}/>}
         <div className="field">
           <div className="fl">De quem?</div>
           <div className="chip-row">
@@ -1440,12 +1566,14 @@ function EditModal({entry,onClose,onSave,onDelete}){
 }
 
 // ── Add Modal ─────────────────────────────────────────────────────────────────
-function AddModal({onClose,onSave,onSaveCofrinho,cofrinhoData=[],defaultPessoa,debt,data,onCatStoreChange,initialMode}){
+function AddModal({onClose,onSave,onSaveCofrinho,cofrinhoData=[],defaultPessoa,debt,data,catActions,initialMode}){
   // mode: 'gasto' | 'receita' | 'quitacao' | 'cofrinho'
   const [mode,setMode]=useState(initialMode||'gasto');
   const [valor,setValor]=useState('');
   const [desc,setDesc]=useState('');
-  const [cat,setCat]=useState('Alimentação');
+  const [cat,setCat]=useState(()=>getCats().includes('Alimentação')?'Alimentação':getCats()[0]||'');
+  const [subcategoria,setSubcategoria]=useState('');
+  const chooseCat=c=>{setCat(c);setSubcategoria('');};
   const [deQuem,setDeQuem]=useState(defaultPessoa==='Conjunto'?'Conjunto':defaultPessoa||'Conjunto');
   const [pago,setPago]=useState(defaultPessoa==='Mozicho'?'Mozicho':'Lindito');
   const [date,setDate]=useState(today());
@@ -1567,7 +1695,7 @@ function AddModal({onClose,onSave,onSaveCofrinho,cofrinhoData=[],defaultPessoa,d
       }
     } else {
       if(!desc)return;
-      const pay={forma,instituicao};
+      const pay={forma,instituicao,subcategoria};
       // Rateio proporcional: divide cada lançamento entre Lindito e Mozicho
       const pctL=Math.max(0,Math.min(100,parseInt(pctLindito)||0));
       const splitEntry=(e)=>{
@@ -1622,16 +1750,10 @@ function AddModal({onClose,onSave,onSaveCofrinho,cofrinhoData=[],defaultPessoa,d
     }
   }
 
-  function addNovaCategoria(nome,emoji,cor){
-    const trim=nome.trim();
-    if(!trim||CAT_STORE.list.includes(trim))return;
-    CAT_STORE.list.push(trim);
-    CAT_STORE.emoji[trim]=emoji||EXTRA_EMOJIS[CAT_STORE.list.length%EXTRA_EMOJIS.length];
-    CAT_STORE.color[trim]=cor||EXTRA_PALETTE[CAT_STORE.list.length%EXTRA_PALETTE.length];
-    saveCatStore(CAT_STORE);
-    setCat(trim);
-    setShowAddCat(false);
-    onCatStoreChange&&onCatStoreChange();
+  async function addNovaCategoria(nome,emoji,cor){
+    const ok=await catActions.addCat(nome,emoji,cor);
+    if(ok)chooseCat(nome);
+    return ok;
   }
 
   const btnColors={gasto:'var(--accent)',receita:'var(--conj)',quitacao:'var(--green)',cofrinho:'var(--amber)'};
@@ -1753,14 +1875,15 @@ function AddModal({onClose,onSave,onSaveCofrinho,cofrinhoData=[],defaultPessoa,d
             <div style={{display:'flex',gap:8}}>
               <select className="fi" value={cat} onChange={e=>{
                 if(e.target.value==='__add__'){setShowAddCat&&setShowAddCat(true);return;}
-                setCat(e.target.value);
+                chooseCat(e.target.value);
               }} style={{flex:1}}>
-                {getCats().slice().sort((a,b)=>a.localeCompare(b,'pt-BR')).map(c=><option key={c} value={c}>{getCatEmoji(c)} {c}</option>)}
+                {getCats().map(c=><option key={c} value={c}>{getCatEmoji(c)} {c}</option>)}
                 <option value="__add__" style={{fontWeight:'bold',color:'var(--accent)'}}>+ Nova categoria…</option>
               </select>
             </div>
           </div>
         )}
+        {mode==='gasto'&&<SubcategoriaField cat={cat} value={subcategoria} onChange={setSubcategoria} catActions={catActions}/>}
 
         {mode!=='quitacao'&&mode!=='cofrinho'&&!(mode==='gasto'&&proporcional)&&(
           <div className="field">
@@ -2014,6 +2137,14 @@ function NovaCategoriaModal({onClose,onSave}){
   const [nome,setNome]=useState('');
   const [emoji,setEmoji]=useState('📌');
   const [cor,setCor]=useState(EXTRA_PALETTE[0]);
+  const [saving,run]=useSaving(onClose);
+  const [erro,setErro]=useState('');
+  function criar(){
+    const limpo=normalizeCat(nome);
+    const msg=catNameError(limpo,getAllCats());
+    setErro(msg);
+    if(!msg)run(()=>onSave(limpo,emoji,cor));
+  }
   return(
     <div className="modal-bg" onClick={e=>e.target===e.currentTarget&&onClose()} style={{zIndex:300}}>
       <div className="modal">
@@ -2044,7 +2175,8 @@ function NovaCategoriaModal({onClose,onSave}){
           <div style={{width:36,height:36,borderRadius:10,background:cor+'22',display:'flex',alignItems:'center',justifyContent:'center',fontSize:18}}>{emoji}</div>
           <div style={{fontSize:14,fontWeight:700,color:cor}}>{nome||'Pré-visualização'}</div>
         </div>
-        <button className="btn" onClick={()=>onSave(nome,emoji,cor)} disabled={!nome.trim()}>Criar categoria</button>
+        {erro&&<div style={{margin:'12px 20px 0',fontSize:13,color:'var(--red)',fontWeight:700,textAlign:'center'}}>{erro}</div>}
+        <button className="btn" onClick={criar} disabled={saving||!nome.trim()}>{saving?'Salvando...':'Criar categoria'}</button>
       </div>
     </div>
   );
@@ -3258,7 +3390,9 @@ function Historico({data,pessoa:defaultPessoa,onEdit,onRefresh,syncStatus}){
   const [filterM,setFilterM]=useState('');
   const [filterM2,setFilterM2]=useState('');
   const [q,setQ]=useState('');
-  const [filterCat,setFilterCat]=useState('all');
+  const [filterCat,setFilterCatRaw]=useState('all');
+  const [filterSub,setFilterSub]=useState('all');
+  const setFilterCat=c=>{setFilterCatRaw(c);setFilterSub('all');};
   const [sortDir,setSortDir]=useState('asc'); // 'asc' = mais antigo primeiro (padrão), 'desc' = mais recente primeiro
   const [pageSize,setPageSize]=useState(100);
   const [filterProduto,setFilterProduto]=useState(''); // Filtro de produto/descrição para gráfico de preço
@@ -3277,11 +3411,12 @@ function Historico({data,pessoa:defaultPessoa,onEdit,onRefresh,syncStatus}){
     if(filterM&&filterM2)rows=rows.filter(r=>toMk(r.date)>=filterM&&toMk(r.date)<=filterM2);
     else if(filterM)rows=rows.filter(r=>toMk(r.date)===filterM);
     if(filterCat!=='all')rows=rows.filter(r=>r.categoria===filterCat);
-    if(q)rows=rows.filter(r=>r.desc.toLowerCase().includes(q.toLowerCase())||r.categoria.toLowerCase().includes(q.toLowerCase()));
+    if(filterSub!=='all')rows=rows.filter(r=>r.subcategoria===filterSub);
+    if(q)rows=rows.filter(r=>r.desc.toLowerCase().includes(q.toLowerCase())||r.categoria.toLowerCase().includes(q.toLowerCase())||r.subcategoria.toLowerCase().includes(q.toLowerCase()));
     // Na mesma data, segue a ordem da planilha
     const asc=(a,b)=>a.date<b.date?-1:a.date>b.date?1:a._row-b._row;
     return rows.sort((a,b)=>sortDir==='desc'?asc(b,a):asc(a,b));
-  },[data,pessoa,filterM,filterM2,q,filterCat,sortDir]);
+  },[data,pessoa,filterM,filterM2,q,filterCat,filterSub,sortDir]);
 
   const visible=filtered.slice(0,pageSize);
   const hasMore=filtered.length>pageSize;
@@ -3375,6 +3510,16 @@ function Historico({data,pessoa:defaultPessoa,onEdit,onRefresh,syncStatus}){
           </button>
         )}
       </div>
+      {filterCat!=='all'&&getSubs(filterCat).length>0&&(
+        <div style={{marginBottom:10}}>
+          <div style={{fontSize:10,fontWeight:700,color:'var(--text2)',textTransform:'uppercase',letterSpacing:'0.06em',marginBottom:3}}>Subcategoria</div>
+          <select aria-label="Filtrar por subcategoria" value={filterSub} onChange={e=>setFilterSub(e.target.value)} style={{width:'100%',padding:'10px 14px',background:'var(--bg2)',border:'1.5px solid var(--border)',borderRadius:12,fontSize:13,fontWeight:700,color:'var(--text)',outline:'none'}}>
+            <option value="all">Todas as subcategorias</option>
+            <option value="">— sem subcategoria —</option>
+            {getSubs(filterCat).map(x=><option key={x} value={x}>{x}</option>)}
+          </select>
+        </div>
+      )}
       <div style={{display:'flex',gap:8,marginBottom:10,alignItems:'flex-end'}}>
         <div style={{flex:1}}>
           <div style={{fontSize:10,fontWeight:700,color:'var(--text2)',textTransform:'uppercase',letterSpacing:'0.06em',marginBottom:3}}>Filtrar por Produto</div>
@@ -3473,6 +3618,7 @@ function Historico({data,pessoa:defaultPessoa,onEdit,onRefresh,syncStatus}){
             <div style={{fontSize:13,fontWeight:600,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{r.desc}</div>
             <div style={{fontSize:10,color:'var(--text2)',marginTop:2}}>
               {fmtDate(r.date)} · <span style={{color:PERSON_COLOR[r.deQuem]||'var(--text2)',fontWeight:700}}>{r.deQuem}</span>
+              {r.subcategoria&&<span style={{marginLeft:4,background:getCatColor(r.categoria)+'22',color:'var(--text)',padding:'1px 5px',borderRadius:4,fontSize:9.5,fontWeight:600}}>{r.subcategoria}</span>}
               {r.categoria==='Quitação'&&<span style={{marginLeft:4,background:'var(--conj-bg)',color:'var(--conj)',padding:'1px 5px',borderRadius:4,fontSize:10,fontWeight:700}}>quitação</span>}
               {(r.forma||r.instituicao)&&<span style={{marginLeft:4,background:'var(--bg3)',color:'var(--text2)',padding:'1px 5px',borderRadius:4,fontSize:9.5,fontWeight:600}}>💳 {[r.forma,r.instituicao].filter(Boolean).join(' · ')}</span>}
             </div>
@@ -3497,19 +3643,22 @@ function Historico({data,pessoa:defaultPessoa,onEdit,onRefresh,syncStatus}){
 }
 
 // ── Gerenciar Categorias Modal ────────────────────────────────────────────────
-function CategoriasModal({onClose,onChange,data}){
+function CategoriasModal({onClose,catActions,data}){
   useBackButton(onClose);
   const [showNew,setShowNew]=useState(false);
-  const [_,setTick]=useState(0);
-  const force=()=>setTick(t=>t+1);
+  const [open,setOpen]=useState(null); // categoria com as subcategorias à mostra
 
-  // Quantos lançamentos em cada categoria
-  const counts={};
+  // Quantos lançamentos em cada categoria e em cada subcategoria
+  const counts={},subCounts={};
   for(const r of data){
     counts[r.categoria]=(counts[r.categoria]||0)+1;
+    if(r.subcategoria){
+      const m=subCounts[r.categoria]=subCounts[r.categoria]||{};
+      m[r.subcategoria]=(m[r.subcategoria]||0)+1;
+    }
   }
-  // Lista alfabética
-  const list=getCats().slice().sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  // Mesma ordem da planilha; as novas entram no fim
+  const list=getCats();
 
   function removeCat(cat){
     const isDefault=DEFAULT_CATS.includes(cat);
@@ -3522,22 +3671,19 @@ function CategoriasModal({onClose,onChange,data}){
     } else {
       if(!confirm(`Remover a categoria "${cat}"?`))return;
     }
-    CAT_STORE.list=CAT_STORE.list.filter(c=>c!==cat);
-    saveCatStore(CAT_STORE);
-    onChange&&onChange();
-    force();
+    catActions.removeCat(cat);
   }
 
-  function addCat(nome,emoji,cor){
-    const trim=nome.trim();
-    if(!trim||CAT_STORE.list.includes(trim))return;
-    CAT_STORE.list.push(trim);
-    CAT_STORE.emoji[trim]=emoji||EXTRA_EMOJIS[CAT_STORE.list.length%EXTRA_EMOJIS.length];
-    CAT_STORE.color[trim]=cor||EXTRA_PALETTE[CAT_STORE.list.length%EXTRA_PALETTE.length];
-    saveCatStore(CAT_STORE);
-    setShowNew(false);
-    onChange&&onChange();
-    force();
+  function novaSub(cat){
+    const nome=askSubName(cat);
+    if(nome)catActions.addSub(cat,nome);
+  }
+  function renomearSub(cat,sub){
+    const nome=askSubName(cat,sub);
+    if(nome)catActions.renameSub(cat,sub,nome);
+  }
+  function removerSub(cat,sub){
+    if(confirm(`Remover a subcategoria "${sub}" de ${cat}?`))catActions.removeSub(cat,sub);
   }
 
   return(
@@ -3553,8 +3699,10 @@ function CategoriasModal({onClose,onChange,data}){
           {list.map(c=>{
             const isDefault=DEFAULT_CATS.includes(c);
             const n=counts[c]||0;
+            const subs=getSubs(c),isOpen=open===c;
             return(
-              <div key={c} style={{display:'flex',alignItems:'center',gap:10,padding:'12px 0',borderBottom:'1px solid var(--border)'}}>
+              <div key={c} style={{borderBottom:'1px solid var(--border)'}}>
+              <div style={{display:'flex',alignItems:'center',gap:10,padding:'12px 0'}}>
                 <div style={{width:36,height:36,borderRadius:10,background:getCatColor(c)+'22',display:'flex',alignItems:'center',justifyContent:'center',fontSize:18,flexShrink:0}}>
                   {getCatEmoji(c)}
                 </div>
@@ -3564,19 +3712,38 @@ function CategoriasModal({onClose,onChange,data}){
                     {n} lançamento{n!==1?'s':''}
                     {isDefault&&<span style={{marginLeft:8,padding:'1px 6px',background:'var(--bg3)',borderRadius:4,fontSize:10}}>padrão</span>}
                   </div>
+                  <button onClick={()=>setOpen(isOpen?null:c)} aria-expanded={isOpen} style={{padding:'6px 0 2px',background:'none',color:'var(--accent)',fontSize:12,fontWeight:700}}>
+                    {isOpen?'▾':'▸'} {subs.length} subcategoria{subs.length!==1?'s':''}
+                  </button>
                 </div>
                 <button onClick={()=>removeCat(c)} disabled={n>0}
                   style={{padding:'6px 10px',borderRadius:8,background:n>0?'var(--bg3)':'var(--moz-bg)',color:n>0?'var(--text3)':'var(--moz)',border:'none',fontSize:12,fontWeight:700,opacity:n>0?0.5:1,cursor:n>0?'not-allowed':'pointer'}}>
                   Remover
                 </button>
               </div>
+              {isOpen&&(
+                <div style={{margin:'0 0 12px 46px'}}>
+                  {subs.map(x=>{
+                    const k=subCounts[c]?.[x]||0;
+                    return(
+                      <div key={x} style={{display:'flex',alignItems:'center',gap:6,padding:'6px 0'}}>
+                        <div style={{flex:1,minWidth:0,fontSize:13,fontWeight:600,overflowWrap:'anywhere'}}>{x}{k>0&&<span style={{fontSize:11,fontWeight:500,color:'var(--text2)'}}> · {k} lançamento{k!==1?'s':''}</span>}</div>
+                        <button onClick={()=>renomearSub(c,x)} aria-label={`Renomear ${x}`} style={{padding:'8px 10px',borderRadius:8,background:'var(--bg3)',color:'var(--text2)',fontSize:12,fontWeight:700}}>✎</button>
+                        <button onClick={()=>removerSub(c,x)} disabled={k>0} aria-label={`Remover ${x}`} style={{padding:'8px 10px',borderRadius:8,background:k>0?'var(--bg3)':'var(--moz-bg)',color:k>0?'var(--text3)':'var(--moz)',fontSize:12,fontWeight:700,opacity:k>0?0.5:1}}>✕</button>
+                      </div>
+                    );
+                  })}
+                  <button onClick={()=>novaSub(c)} style={{marginTop:4,padding:'8px 14px',borderRadius:18,fontSize:13,fontWeight:700,background:'var(--bg3)',color:'var(--accent)',border:'1.5px dashed var(--border2)'}}>+ Nova subcategoria</button>
+                </div>
+              )}
+              </div>
             );
           })}
         </div>
         <div style={{padding:'12px 20px 0',fontSize:11,color:'var(--text2)',textAlign:'center',lineHeight:1.5}}>
-          As categorias customizadas são salvas no seu dispositivo. Lançamentos em uma categoria removida não são alterados.
+          As categorias e subcategorias ficam na aba "Categorias" da planilha e valem para os dois celulares. Só dá para remover o que não tem lançamentos.
         </div>
-        {showNew&&<NovaCategoriaModal onClose={()=>setShowNew(false)} onSave={addCat}/>}
+        {showNew&&<NovaCategoriaModal onClose={()=>setShowNew(false)} onSave={catActions.addCat}/>}
       </div>
     </div>
   );
@@ -3938,9 +4105,18 @@ function App(){
     const rows=await db.getAll();
     if(dbRef.current!==db||seq<appliedSeq.current)return;
     appliedSeq.current=seq;
-    addCatsFromRows(rows);
+    setCatRows(rows);
     setIgnoredRows(db.ignoredRows);
     setData(rows);
+  },[db]);
+  const catReadSeq=useRef(0),catAppliedSeq=useRef(0);
+  const loadCats=useCallback(async()=>{
+    const seq=++catReadSeq.current;
+    const remote=await db.getCategorias();
+    if(dbRef.current!==db||seq<catAppliedSeq.current)return;
+    catAppliedSeq.current=seq;
+    if(remote)setCatBase(mergeCatBase(remote));
+    setCatVersion(v=>v+1);
   },[db]);
   const loadBudgets=useCallback(async()=>{
     const b=await db.getBudgets();
@@ -3958,7 +4134,7 @@ function App(){
     if(!db||(auto&&(saving.current||Date.now()-lastSync.current<3000)))return;
     lastSync.current=Date.now();
     setSyncStatus('syncing');
-    const results=await Promise.allSettled([loadRows(),loadBudgets(),loadCofrinhos()]);
+    const results=await Promise.allSettled([loadRows(),loadCats(),loadBudgets(),loadCofrinhos()]);
     if(dbRef.current!==db)return;
     const falha=results.find(r=>r.status==='rejected')?.reason;
     if(!falha){
@@ -3971,7 +4147,7 @@ function App(){
     if(falha.status===401){expire();return;}
     if(!auto||!syncFailed.current)showToast(falha.status===403||falha.status===404?'Sem acesso à planilha. Verifique a conta Google e o ID da planilha.':'Não foi possível atualizar os dados agora.','err');
     syncFailed.current=true;
-  },[db,loadRows,loadBudgets,loadCofrinhos]);
+  },[db,loadRows,loadCats,loadBudgets,loadCofrinhos]);
 
   // Outra planilha: descarta o que era da anterior
   useEffect(()=>()=>{setData([]);setBudgetData({});setCofrinhoData([]);setIgnoredRows([]);},[sheetId]);
@@ -4076,6 +4252,20 @@ function App(){
     return saveToSheets(()=>db.delete(entry),loadRows,'🗑️ Excluído da planilha!','Erro ao excluir na planilha.');
   }
 
+  // Mudanças em categorias e subcategorias. Cada uma devolve true quando foi gravada.
+  function saveCats(change,okMsg,rename){
+    return saveToSheets(()=>db.saveCategorias(change,rename),()=>Promise.all([loadCats(),rename&&loadRows()]),okMsg,'Não foi possível salvar as categorias na planilha.');
+  }
+  // Uma categoria que só existe nos lançamentos entra na aba ao ganhar subcategoria
+  const subsOf=(b,cat)=>{if(!b.list.includes(cat))b.list.push(cat);return b.subs[cat]=b.subs[cat]||[];};
+  const catActions={
+    addCat:(nome,emoji,cor)=>saveCats(b=>{if(!b.list.includes(nome))b.list.push(nome);b.emoji[nome]=emoji;b.color[nome]=cor;},'📂 Categoria criada!'),
+    removeCat:cat=>saveCats(b=>{b.list=b.list.filter(c=>c!==cat);delete b.subs[cat];},'Categoria removida.'),
+    addSub:(cat,sub)=>saveCats(b=>{const l=subsOf(b,cat);if(!l.includes(sub))l.push(sub);},'📂 Subcategoria criada!'),
+    renameSub:(cat,from,to)=>saveCats(b=>{const l=subsOf(b,cat);b.subs[cat]=[...new Set(l.includes(from)?l.map(x=>x===from?to:x):[...l,to])];},'✓ Subcategoria renomeada!',{cat,from,to}),
+    removeSub:(cat,sub)=>saveCats(b=>{b.subs[cat]=subsOf(b,cat).filter(x=>x!==sub);},'Subcategoria removida.')
+  };
+
   function syncBudgetToSheets(monthKey,budgets,extras){
     return saveToSheets(()=>db.saveBudget(monthKey,budgets,extras),loadBudgets,'💾 Orçamento salvo na planilha!','Erro ao salvar orçamento na planilha.');
   }
@@ -4161,7 +4351,7 @@ function App(){
           <div className="card" style={{marginBottom:12}}>
             <ST action={<button onClick={()=>setShowCatMgr(true)} style={{fontSize:11,color:'var(--accent)',fontWeight:700,padding:'4px 10px',background:'var(--accent-bg)',borderRadius:14,border:'1px solid var(--accent)'}}>Gerenciar</button>}>📂 Categorias</ST>
             <div style={{fontSize:13,color:'var(--text2)',lineHeight:1.6}}>
-              <strong style={{color:'var(--text)'}}>{getCats().length}</strong> categorias cadastradas. Você pode criar novas no momento de adicionar um gasto, ou aqui.
+              <strong style={{color:'var(--text)'}}>{getCats().length}</strong> categorias cadastradas. Crie categorias e subcategorias aqui ou no momento de adicionar um gasto.
             </div>
           </div>
           <div className="card" style={{marginBottom:12}}>
@@ -4286,10 +4476,10 @@ function App(){
         ))}
       </nav>
 
-      {showAdd&&<AddModal onClose={()=>setShowAdd(false)} onSave={handleSave} onSaveCofrinho={handleCofrinho} cofrinhoData={cofrinhoData} defaultPessoa={pessoa} debt={debtTotal} data={data} onCatStoreChange={()=>setCatVersion(v=>v+1)} initialMode={addMode}/>}
+      {showAdd&&<AddModal onClose={()=>setShowAdd(false)} onSave={handleSave} onSaveCofrinho={handleCofrinho} cofrinhoData={cofrinhoData} defaultPessoa={pessoa} debt={debtTotal} data={data} catActions={catActions} initialMode={addMode}/>}
       {showQuit&&<QuitacaoModal onClose={()=>{setShowQuit(false);setQuitPreMonth(null);}} onSave={handleSave} debt={debtTotal} data={data} preSelMonth={quitPreMonth}/>}
-      {editEntry&&<EditModal entry={editEntry} onClose={()=>setEditEntry(null)} onSave={(updated)=>handleEdit(editEntry,updated)} onDelete={handleDelete} catVersion={catVersion}/>}
-      {showCatMgr&&<CategoriasModal onClose={()=>setShowCatMgr(false)} onChange={()=>setCatVersion(v=>v+1)} data={data}/>}
+      {editEntry&&<EditModal entry={editEntry} onClose={()=>setEditEntry(null)} onSave={(updated)=>handleEdit(editEntry,updated)} onDelete={handleDelete} catActions={catActions}/>}
+      {showCatMgr&&<CategoriasModal onClose={()=>setShowCatMgr(false)} catActions={catActions} data={data}/>}
       {toast&&<div key={toast.id} className={`toast ${toast.type||'ok'}`}>{toast.msg}</div>}
     </>
   );
