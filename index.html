@@ -135,9 +135,9 @@ const {useState,useEffect,useRef,useMemo,useCallback} = React;
 // ── Constants ─────────────────────────────────────────────────────────────────
 // Categorias DEFAULT (semente) — as mesmas da lista suspensa da planilha, na mesma ordem
 const DEFAULT_CATS=['Moradia','Alimentação','Transporte','Saúde e bem-estar','Lazer','Higiene','Cuidado pessoal','Educação e aprendizado','Vestuário e acessórios','Impostos e taxas','Diversos','Casa','Medicamento','Viagem Japão','Brownie','Alimentação Trabalho','Snacks','Mercado','Delivery'];
-const DEFAULT_CAT_EMOJI={'Alimentação':'🍽️','Alimentação Trabalho':'🥡','Brownie':'🍫','Casa':'🏠','Cuidado pessoal':'💅','Diversos':'📦','Educação e aprendizado':'📚','Higiene':'🧴','Impostos e taxas':'🧾','Lazer':'🎮','Medicamento':'💊','Moradia':'🏘️','Saúde e bem-estar':'💪','Transporte':'🚌','Vestuário e acessórios':'👕','Viagem Japão':'✈️','Snacks':'🍿','Mercado':'🛒','Delivery':'🛵','Quitação':'🤝','Receita':'💰'};
+const DEFAULT_CAT_EMOJI={'Alimentação':'🍽️','Alimentação Trabalho':'🥡','Brownie':'🍫','Casa':'🏠','Cuidado pessoal':'💅','Diversos':'📦','Educação e aprendizado':'📚','Higiene':'🧴','Impostos e taxas':'🧾','Lazer':'🎮','Medicamento':'💊','Moradia':'🏘️','Saúde e bem-estar':'💪','Transporte':'🚌','Vestuário e acessórios':'👕','Viagem Japão':'✈️','Snacks':'🍿','Mercado':'🛒','Delivery':'🛵','Assinaturas':'📱','Comprinhas':'🎁','Não categorizado':'📌','Objetivos financeiros':'🎯','Supermercado':'🛒','Trabalho/Empresa':'💼','Quitação':'🤝','Receita':'💰'};
 // Paleta vibrante e contrastante — cada cor é distinta visualmente
-const DEFAULT_CAT_COLOR={'Alimentação':'#ef4444','Alimentação Trabalho':'#f97316','Brownie':'#92400e','Casa':'#f59e0b','Cuidado pessoal':'#ec4899','Diversos':'#64748b','Educação e aprendizado':'#8b5cf6','Higiene':'#06b6d4','Impostos e taxas':'#dc2626','Lazer':'#a855f7','Medicamento':'#f43f5e','Moradia':'#3b82f6','Saúde e bem-estar':'#14b8a6','Transporte':'#fb923c','Vestuário e acessórios':'#d946ef','Viagem Japão':'#0ea5e9','Snacks':'#eab308','Mercado':'#84cc16','Delivery':'#6366f1','Quitação':'#0a9e6e','Receita':'#22c55e'};
+const DEFAULT_CAT_COLOR={'Alimentação':'#ef4444','Alimentação Trabalho':'#f97316','Brownie':'#92400e','Casa':'#f59e0b','Cuidado pessoal':'#ec4899','Diversos':'#64748b','Educação e aprendizado':'#8b5cf6','Higiene':'#06b6d4','Impostos e taxas':'#dc2626','Lazer':'#a855f7','Medicamento':'#f43f5e','Moradia':'#3b82f6','Saúde e bem-estar':'#14b8a6','Transporte':'#fb923c','Vestuário e acessórios':'#d946ef','Viagem Japão':'#0ea5e9','Snacks':'#eab308','Mercado':'#84cc16','Delivery':'#6366f1','Assinaturas':'#6366f1','Comprinhas':'#d946ef','Não categorizado':'#78716c','Objetivos financeiros':'#10b981','Supermercado':'#84cc16','Trabalho/Empresa':'#0891b2','Quitação':'#0a9e6e','Receita':'#22c55e'};
 // Paleta de cores extra para novas categorias criadas pelo usuário
 const EXTRA_PALETTE=['#dc2626','#f97316','#facc15','#84cc16','#10b981','#06b6d4','#3b82f6','#6366f1','#a855f7','#d946ef','#ec4899','#f43f5e','#78716c','#0891b2','#7c3aed','#059669'];
 const EXTRA_EMOJIS=['📌','🎯','⭐','🔵','🔶','💎','🎁','📎','🔔','🎈','🛒','🎨','🎵','📱','💼','🎒'];
@@ -149,6 +149,8 @@ const RESERVED_CATS=['Quitação','Receita'];
 function loadCatBase(){
   try{
     const s=JSON.parse(localStorage.getItem('gastos_cats_v2')||'null');
+    // Ao trocar de planilha, a lista guardada da anterior não serve mais
+    if(s&&s.sheet&&s.sheet!==localStorage.getItem('g_sheet_id'))return{list:[...DEFAULT_CATS],emoji:{},color:{},subs:{},unsynced:[]};
     if(s&&Array.isArray(s.list)&&s.subs&&Array.isArray(s.unsynced))return s;
   }catch{}
   const base={list:[...DEFAULT_CATS],emoji:{},color:{},subs:{},unsynced:[]};
@@ -168,6 +170,7 @@ function cloneCats(b){return JSON.parse(JSON.stringify(b));}
 // Junta o que veio da aba com o que só existe neste aparelho. Sem aba, vale o aparelho.
 function mergeCatBase(remote){
   if(!remote)return cloneCats(CAT_BASE);
+  if(remote.legenda)return{...cloneCats(remote),emoji:CAT_BASE.emoji,color:CAT_BASE.color,unsynced:[]};
   const b={...cloneCats(remote),unsynced:[]};
   for(const c of CAT_BASE.unsynced){
     if(b.list.includes(c))continue;
@@ -181,8 +184,8 @@ function mergeCatBase(remote){
 function buildCatStore(base,rows){
   const s=cloneCats(base);
   for(const {categoria:c,subcategoria:sub} of rows){
-    if(!c||RESERVED_CATS.includes(c))continue;
-    if(!s.list.includes(c)){
+    if(!c||c==='Quitação')continue;
+    if(c!=='Receita'&&!s.list.includes(c)){
       s.list.push(c);
       if(!s.color[c]&&!DEFAULT_CAT_COLOR[c])s.color[c]=EXTRA_PALETTE[s.list.length%EXTRA_PALETTE.length];
     }
@@ -196,7 +199,7 @@ let CAT_STORE=buildCatStore(CAT_BASE,CAT_ROWS);
 function setCatRows(rows){CAT_ROWS=rows;CAT_STORE=buildCatStore(CAT_BASE,rows);}
 function setCatBase(base){
   CAT_BASE=base;
-  localStorage.setItem('gastos_cats_v2',JSON.stringify(base));
+  localStorage.setItem('gastos_cats_v2',JSON.stringify({...base,sheet:localStorage.getItem('g_sheet_id')}));
   CAT_STORE=buildCatStore(base,CAT_ROWS);
 }
 function getSubs(c){return CAT_STORE.subs[c]||[];}
@@ -242,8 +245,14 @@ function loadPayStore(){
 }
 function savePayStore(s){localStorage.setItem('gastos_pay_v1',JSON.stringify(s));}
 let PAY_STORE=loadPayStore();
-function getFormas(){return PAY_STORE.formas;}
-function getInstituicoes(){return PAY_STORE.instituicoes;}
+// Listas da aba "Legenda", quando a planilha tem uma. Somam-se as criadas no app.
+let SHEET_PAY=null;
+function payList(k,defaults){
+  if(!SHEET_PAY?.[k]?.length)return PAY_STORE[k];
+  return[...new Set([...SHEET_PAY[k],...PAY_STORE[k].filter(v=>!defaults.includes(v))])];
+}
+function getFormas(){return payList('formas',DEFAULT_FORMAS);}
+function getInstituicoes(){return payList('instituicoes',DEFAULT_INSTITUICOES);}
 function addForma(v){const t=(v||'').trim();if(!t||PAY_STORE.formas.includes(t))return;PAY_STORE.formas.push(t);savePayStore(PAY_STORE);}
 function addInstituicao(v){const t=(v||'').trim();if(!t||PAY_STORE.instituicoes.includes(t))return;PAY_STORE.instituicoes.push(t);savePayStore(PAY_STORE);}
 
@@ -340,6 +349,16 @@ function textToSheet(v){
 // Conteúdo original da linha, usado para confirmar que ela não mudou antes de gravar
 function rowKey(row){return JSON.stringify(Array.from({length:9},(_,i)=>String(row?.[i]??'')));}
 function cellStr(v){return String(v??'').trim();}
+const NAO_INFORMADO='Não informado';
+
+// Ordem das colunas A:I da "Base de dados". Há dois modelos de planilha, reconhecidos
+// pelo título da coluna E. No modelo com Legenda, a Subcategoria é a coluna E, as listas
+// ficam na aba "Legenda" e o acerto do mês é marcado na aba "Resumo mensal".
+const COLS_SIMPLES=['date','desc','valor','categoria','deQuem','quemPagou','forma','instituicao','subcategoria'];
+const COLS_LEGENDA=['date','desc','valor','categoria','subcategoria','deQuem','quemPagou','forma','instituicao'];
+// true quando a quitação é marcada por mês inteiro, sem lançamento
+let QUITA_POR_MES=false;
+const xText=v=>({userEnteredValue:{stringValue:String(v)}});
 
 class SheetsDB {
   constructor(sheetId, token){
@@ -347,7 +366,9 @@ class SheetsDB {
     this.token=token;
     this.base=`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}`;
     this.ignoredRows=[];
+    this.cols=null;
   }
+  get legenda(){return this.cols===COLS_LEGENDA;}
   headers(){return{'Authorization':`Bearer ${this.token}`,'Content-Type':'application/json'}}
 
   // Toda chamada passa por aqui: uma resposta de erro nunca é tratada como sucesso
@@ -389,9 +410,23 @@ class SheetsDB {
     await this.api(`/values/${title}!A1:${lastCol}1?valueInputOption=RAW`,'PUT',{values:[header]});
   }
 
-  async getAll(){
-    // Colunas: A Data | B Descrição | C Valor | D Categoria | E De quem | F Quem pagou | G Forma de pagamento | H Instituição | I Subcategoria
+  // Reconhece o modelo da planilha pelo título da coluna E
+  setCols(header){
+    this.cols=/^subcategoria/i.test(cellStr(header?.[4]))?COLS_LEGENDA:COLS_SIMPLES;
+  }
+  async readRows(){
     const rows=await this.readValues(`${SHEET_NAME}!A:I`);
+    this.setCols(rows[0]);
+    return rows;
+  }
+  async ensureCols(){
+    if(!this.cols)this.setCols((await this.readValues(`${SHEET_NAME}!A1:I1`))[0]);
+  }
+
+  async getAll(){
+    const rows=await this.readRows();
+    const at=Object.fromEntries(this.cols.map((k,i)=>[k,i]));
+    const pay=v=>cellStr(v)===NAO_INFORMADO?'':cellStr(v);
     const out=[],ignored=[];
     // O número da linha vem da posição real na planilha, contando linhas em branco
     rows.forEach((r,i)=>{
@@ -408,11 +443,11 @@ class SheetsDB {
         desc,
         valor:parseValor(r[2]),
         categoria:normalizeCat(r[3]),
-        deQuem:cellStr(r[4]),
-        quemPagou:cellStr(r[5]),
-        forma:cellStr(r[6]),
-        instituicao:cellStr(r[7]),
-        subcategoria:cellStr(r[8])
+        deQuem:cellStr(r[at.deQuem]),
+        quemPagou:cellStr(r[at.quemPagou]),
+        forma:pay(r[at.forma]),
+        instituicao:pay(r[at.instituicao]),
+        subcategoria:cellStr(r[at.subcategoria])
       });
     });
     this.ignoredRows=ignored;
@@ -429,15 +464,48 @@ class SheetsDB {
 
   // Grava todos os lançamentos numa única operação: ou entram todos, ou nenhum
   async append(entries){
+    await this.ensureCols();
+    if(this.legenda)return this.insertEntries(entries);
     if(entries.some(e=>e.subcategoria))await this.ensureSubHeader();
     const values=entries.map(e=>[fmtDate(e.date),textToSheet(e.desc),valorToSheet(e.valor),textToSheet(normalizeCat(e.categoria)),e.deQuem,e.quemPagou,textToSheet(e.forma),textToSheet(e.instituicao),textToSheet(e.subcategoria)]);
     return this.api(`/values/${SHEET_NAME}!A:I:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,'POST',{values});
   }
 
+  // Modelo com Legenda: a tabela tem linhas em branco já formatadas no fim. As linhas novas
+  // são inseridas logo depois do último lançamento, então nunca cobrem o que outra pessoa
+  // acabou de digitar. Copia da linha 2 as listas suspensas e a fórmula da coluna J.
+  async insertEntries(entries){
+    const start=(await this.readRows()).length,end=start+entries.length;
+    const meta=await this.api(`?ranges=${SHEET_NAME}!E2:E2&fields=sheets(properties(sheetId),data.rowData.values.dataValidation)`);
+    const sheetId=meta.sheets[0].properties.sheetId;
+    const rule=meta.sheets[0].data?.[0]?.rowData?.[0]?.values?.[0]?.dataValidation;
+    const area=(r0,r1,c0,c1)=>({sheetId,startRowIndex:r0,endRowIndex:r1,startColumnIndex:c0,endColumnIndex:c1});
+    const cell=(e,k)=>{
+      if(k==='date')return{userEnteredValue:{numberValue:Date.parse(e.date+'T00:00:00Z')/86400000+25569}};
+      if(k==='valor')return{userEnteredValue:{numberValue:Math.round((Number(e.valor)||0)*100)/100}};
+      const v=k==='categoria'?normalizeCat(e.categoria):cellStr(e[k]);
+      if(!v&&(k==='forma'||k==='instituicao'))return xText(NAO_INFORMADO);
+      return v?xText(v):{};
+    };
+    const requests=[
+      {insertDimension:{range:{sheetId,dimension:'ROWS',startIndex:start,endIndex:end},inheritFromBefore:start>1}},
+      {copyPaste:{source:area(1,2,0,10),destination:area(start,end,0,10),pasteType:'PASTE_DATA_VALIDATION'}},
+      {copyPaste:{source:area(1,2,9,10),destination:area(start,end,9,10),pasteType:'PASTE_FORMULA'}},
+      {updateCells:{start:{sheetId,rowIndex:start,columnIndex:0},fields:'userEnteredValue',rows:entries.map(e=>({values:this.cols.map(k=>cell(e,k))}))}}
+    ];
+    // A lista de subcategorias de cada linha depende da categoria da própria linha
+    if(rule)entries.forEach((_,i)=>{
+      const n=start+i+1;
+      const condition=JSON.parse(JSON.stringify(rule.condition).replace(/\$D\$?2(?!\d)/g,()=>`$D$${n}`));
+      requests.push({setDataValidation:{range:area(n-1,n,4,5),rule:{...rule,condition}}});
+    });
+    return this.api(':batchUpdate','POST',{requests});
+  }
+
   // Confere na planilha onde o lançamento está agora. A linha pode ter mudado de
   // lugar se alguém incluiu ou excluiu algo em outro aparelho.
   async locateRow(entry){
-    const rows=await this.readValues(`${SHEET_NAME}!A:I`);
+    const rows=await this.readRows();
     if(rowKey(rows[entry._row-1])===entry._key)return entry._row;
     let best=0;
     rows.forEach((r,i)=>{
@@ -455,19 +523,22 @@ class SheetsDB {
   async update(entry,updated){
     // null = célula não é alterada; só grava os campos que mudaram
     const diff=(k,v)=>updated[k]===entry[k]?null:v;
-    const row=[
-      diff('date',fmtDate(updated.date)),
-      diff('desc',textToSheet(updated.desc)),
-      diff('valor',valorToSheet(updated.valor)),
-      diff('categoria',textToSheet(normalizeCat(updated.categoria))),
-      diff('deQuem',updated.deQuem),
-      diff('quemPagou',updated.quemPagou),
-      diff('forma',textToSheet(updated.forma)),
-      diff('instituicao',textToSheet(updated.instituicao)),
-      diff('subcategoria',textToSheet(updated.subcategoria))
-    ];
+    await this.ensureCols();
+    const pay=v=>textToSheet(v)||(this.legenda?NAO_INFORMADO:'');
+    const novo={
+      date:diff('date',fmtDate(updated.date)),
+      desc:diff('desc',textToSheet(updated.desc)),
+      valor:diff('valor',valorToSheet(updated.valor)),
+      categoria:diff('categoria',textToSheet(normalizeCat(updated.categoria))),
+      deQuem:diff('deQuem',updated.deQuem),
+      quemPagou:diff('quemPagou',updated.quemPagou),
+      forma:diff('forma',pay(updated.forma)),
+      instituicao:diff('instituicao',pay(updated.instituicao)),
+      subcategoria:diff('subcategoria',textToSheet(updated.subcategoria))
+    };
+    const row=this.cols.map(k=>novo[k]);
     if(row.every(v=>v===null))return;
-    if(row[8])await this.ensureSubHeader();
+    if(!this.legenda&&novo.subcategoria)await this.ensureSubHeader();
     const n=await this.locateRow(entry);
     return this.api(`/values/${SHEET_NAME}!A${n}:I${n}?valueInputOption=USER_ENTERED`,'PUT',{values:[row]});
   }
@@ -483,13 +554,18 @@ class SheetsDB {
   // Aba "Categorias": Categoria | Subcategoria | Emoji | Cor, uma linha por subcategoria
   // (ou uma só, com a coluna B vazia). Devolve null se a aba não existe ou está vazia.
   async getCategorias(){
+    await this.ensureCols();
+    if(this.legenda){
+      const l=await this.readLegenda();
+      if(l)return l.cats;
+    }
     const rows=await this.readOptional('Categorias','Categorias!A:D')||[];
     this.catRows=rows.length;
     const b={list:[],emoji:{},color:{},subs:{}};
     for(const r of rows.slice(1)){
       const c=normalizeCat(r[0]),sub=cellStr(r[1]);
-      if(!c||RESERVED_CATS.includes(c))continue;
-      if(!b.list.includes(c))b.list.push(c);
+      if(!c||c==='Quitação')continue;
+      if(c!=='Receita'&&!b.list.includes(c))b.list.push(c);
       if(cellStr(r[2]))b.emoji[c]=cellStr(r[2]);
       if(/^#[0-9a-f]{6}$/i.test(cellStr(r[3])))b.color[c]=cellStr(r[3]);
       if(sub&&!b.subs[c]?.includes(sub))(b.subs[c]=b.subs[c]||[]).push(sub);
@@ -497,14 +573,123 @@ class SheetsDB {
     return b.list.length?b:null;
   }
 
+  // ── Aba "Legenda" ─────────────────────────────────────────────────────────────
+  // Categorias numa coluna, ao lado o nome do intervalo de cada uma, e adiante uma coluna
+  // de subcategorias por categoria. As listas suspensas da planilha usam esses intervalos.
+  async readLegenda(){
+    const rows=await this.readOptional('Legenda','Legenda')||[];
+    const head=(rows[0]||[]).map(cellStr);
+    const catCol=head.findIndex(h=>/^categoria/i.test(h));
+    if(catCol<0)return null;
+    const column=c=>{const out=[];for(let i=1;i<rows.length&&cellStr(rows[i][c]);i++)out.push(cellStr(rows[i][c]));return out;};
+    const names=column(catCol);
+    if(!names.length)return null;
+    const colOf={},subs={};
+    names.forEach(c=>{
+      const i=head.indexOf(c,catCol+2);
+      if(i<0)return;
+      colOf[c]=i;
+      subs[c]=column(i);
+    });
+    const lista=re=>{const i=head.findIndex(h=>re.test(h));return i<0?[]:column(i).filter(v=>v!==NAO_INFORMADO);};
+    SHEET_PAY={formas:lista(/^forma/i),instituicoes:lista(/^banco/i)};
+    return{rows,catCol,names,colOf,cats:{legenda:true,list:names.filter(c=>!RESERVED_CATS.includes(c)),emoji:{},color:{},subs}};
+  }
+
+  // Grava na Legenda só o que mudou e ajusta os intervalos nomeados, numa única operação
+  async saveLegenda(l,base,rename){
+    const meta=await this.api('?fields=sheets.properties(sheetId,title),namedRanges');
+    const idOf=t=>meta.sheets.map(x=>x.properties).find(p=>p.title.toLowerCase()===t.toLowerCase()).sheetId;
+    const sheetId=idOf('Legenda');
+    const named=meta.namedRanges||[];
+    const area=(r0,r1,c0,c1)=>({sheetId,startRowIndex:r0,endRowIndex:r1,startColumnIndex:c0,endColumnIndex:c1});
+    const requests=[];
+    const resize=(n,endRowIndex)=>requests.push({updateNamedRange:{namedRange:{...n,range:{...n.range,endRowIndex}},fields:'range'}});
+    for(const c of l.names){
+      const antes=l.cats.subs[c]||[],agora=base.subs[c]||[],col=l.colOf[c];
+      if(JSON.stringify(antes)===JSON.stringify(agora))continue;
+      if(col===undefined)throw new Error(`"${c}" não tem coluna na Legenda`);
+      const n=Math.max(antes.length,agora.length);
+      requests.push({updateCells:{range:area(1,1+n,col,col+1),fields:'userEnteredValue',rows:Array.from({length:n},(_,i)=>({values:[agora[i]?xText(agora[i]):{}]}))}});
+      const r=named.find(x=>x.range.sheetId===sheetId&&x.range.startColumnIndex===col&&x.range.endColumnIndex===col+1&&x.range.startRowIndex===1);
+      if(r)resize(r,1+Math.max(1,agora.length));
+    }
+    const novas=base.list.filter(c=>!l.names.includes(c));
+    if(novas.length){
+      const fim=1+l.names.length,col=Math.max(l.catCol+2,...Object.values(l.colOf))+1;
+      const usados=new Set(named.map(x=>x.name.toLowerCase()));
+      requests.push({insertDimension:{range:{sheetId,dimension:'COLUMNS',startIndex:col,endIndex:col+novas.length},inheritFromBefore:true}});
+      novas.forEach((c,i)=>{
+        const slug='SUB_'+c.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'');
+        let name=slug;
+        for(let k=2;usados.has(name.toLowerCase());k++)name=`${slug}_${k}`;
+        usados.add(name.toLowerCase());
+        const subs=base.subs[c]||[];
+        requests.push({updateCells:{range:area(fim+i,fim+i+1,l.catCol,l.catCol+2),fields:'userEnteredValue',rows:[{values:[xText(c),xText(name)]}]}});
+        requests.push({updateCells:{range:area(0,1+subs.length,col+i,col+i+1),fields:'userEnteredValue',rows:[c,...subs].map(v=>({values:[xText(v)]}))}});
+        requests.push({addNamedRange:{namedRange:{name,range:area(1,1+Math.max(1,subs.length),col+i,col+i+1)}}});
+      });
+      // LIST_Categorias e MapaCategoriaSub: os intervalos que cobrem a lista de categorias
+      named.filter(x=>x.range.sheetId===sheetId&&x.range.startColumnIndex===l.catCol&&x.range.endRowIndex===fim).forEach(r=>resize(r,fim+novas.length));
+    }
+    if(rename){
+      const rows=await this.readRows(),base0=idOf(SHEET_NAME);
+      rows.forEach((r,i)=>{
+        if(i>0&&normalizeCat(r[3])===rename.cat&&cellStr(r[4])===rename.from)requests.push({updateCells:{range:{...area(i,i+1,4,5),sheetId:base0},fields:'userEnteredValue',rows:[{values:[xText(rename.to)]}]}});
+      });
+    }
+    if(requests.length)await this.api(':batchUpdate','POST',{requests});
+  }
+
+  // ── Acerto do mês ─────────────────────────────────────────────────────────────
+  // No modelo com Legenda, cada aba "Resumo mensal AAAA" tem uma linha que diz, mês a mês,
+  // se o acerto foi pago ("Sim"). Devolve os meses e a célula de cada um.
+  async getAcertos(){
+    if(!this.legenda)return{};
+    if(!this.resumos){
+      const meta=await this.api('?fields=sheets.properties(sheetId,title)');
+      this.resumos=meta.sheets.map(x=>x.properties.title).filter(t=>/^Resumo mensal \d{4}/i.test(t)&&!/\bold\b/i.test(t));
+    }
+    if(!this.resumos.length)return{};
+    const q=this.resumos.map(t=>'ranges='+encodeURIComponent(`'${t}'!A1:N80`)).join('&');
+    const d=await this.api(`/values:batchGet?${q}`);
+    const out={};
+    (d.valueRanges||[]).forEach((v,k)=>{
+      const title=this.resumos[k],ano=/\d{4}/.exec(title)[0],rows=v.values||[];
+      const head=rows.find(r=>r.some(c=>/^janeiro$/i.test(cellStr(c))));
+      const i=rows.findIndex(r=>/^(pagamento realizado|correção)/i.test(cellStr(r[0])));
+      if(!head||i<0)return;
+      head.forEach((h,c)=>{
+        const m=MESES_PT.indexOf(cellStr(h).toLowerCase());
+        if(m<0)return;
+        const mk=`${ano}-${String(m+1).padStart(2,'0')}`;
+        const pago=/^sim$/i.test(cellStr(rows[i][c]));
+        if(!out[mk]||pago)out[mk]={pago,range:`'${title}'!${String.fromCharCode(65+c)}${i+1}`};
+      });
+    });
+    return out;
+  }
+  async marcarPago(mk){
+    const a=(await this.getAcertos())[mk];
+    if(!a)throw Object.assign(new Error('Mês sem resumo'),{semResumo:true});
+    if(!a.pago)await this.api(`/values/${encodeURIComponent(a.range)}?valueInputOption=RAW`,'PUT',{values:[['Sim']]});
+  }
+
   // Aplica a mudança sobre o que está na planilha agora, para não desfazer o que foi
   // criado no outro celular. rename={cat,from,to} troca também os lançamentos.
   async saveCategorias(change,rename){
-    const base=mergeCatBase(await this.getCategorias());
+    await this.ensureCols();
+    const l=this.legenda?await this.readLegenda():null;
+    const base=mergeCatBase(l?l.cats:await this.getCategorias());
     change(base);
+    if(l){
+      await this.saveLegenda(l,base,rename);
+      setCatBase(base);
+      return;
+    }
     await this.ensureSheet('Categorias',['Categoria','Subcategoria','Emoji','Cor']);
     const values=[['Categoria','Subcategoria','Emoji','Cor']];
-    for(const c of base.list){
+    for(const c of[...base.list,...(base.subs.Receita?.length?['Receita']:[])]){
       const subs=base.subs[c]?.length?base.subs[c]:[''];
       for(const sub of subs)values.push([c,sub,base.emoji[c]||DEFAULT_CAT_EMOJI[c]||'📌',base.color[c]||DEFAULT_CAT_COLOR[c]||'#64748b']);
     }
@@ -512,9 +697,9 @@ class SheetsDB {
     while(values.length<this.catRows)values.push(['','','','']);
     const data=[{range:`Categorias!A1:D${values.length}`,values}];
     if(rename){
-      const rows=await this.readValues(`${SHEET_NAME}!A:I`);
+      const rows=await this.readRows(),k=this.cols.indexOf('subcategoria');
       rows.forEach((r,i)=>{
-        if(i>0&&normalizeCat(r[3])===rename.cat&&cellStr(r[8])===rename.from)data.push({range:`${SHEET_NAME}!I${i+1}`,values:[[rename.to]]});
+        if(i>0&&normalizeCat(r[3])===rename.cat&&cellStr(r[k])===rename.from)data.push({range:`${SHEET_NAME}!${String.fromCharCode(65+k)}${i+1}`,values:[[rename.to]]});
       });
     }
     await this.api('/values:batchUpdate','POST',{valueInputOption:'RAW',data});
@@ -572,8 +757,15 @@ class SheetsDB {
 
   // ── Cofrinhos sheet helpers ───────────────────────────────────────────────────
   // Aba "Cofrinhos": Data | Cofrinho | Tipo (Depósito/Retirada) | Valor | De quem | Descrição | Instituição
+  // No modelo com Legenda, a aba "Cofrinhos" já existe com outro conteúdo (saldos das
+  // contas), então as movimentações do app ficam em uma aba própria.
+  async cofreTab(){
+    await this.ensureCols();
+    return this.legenda?'Cofrinhos do app':'Cofrinhos';
+  }
   async getCofrinhos(){
-    const rows=await this.readOptional('Cofrinhos','Cofrinhos!A:G')||[];
+    const tab=await this.cofreTab();
+    const rows=await this.readOptional(tab,`${tab}!A:G`)||[];
     return rows.slice(1).filter(row=>cellStr(row[1])&&cellStr(row[3])).map(row=>({
       date:normalizeDate(row[0]),
       cofrinho:cellStr(row[1]),
@@ -586,9 +778,10 @@ class SheetsDB {
   }
 
   async appendCofrinho(tx){
-    await this.ensureSheet('Cofrinhos',['Data','Cofrinho','Tipo','Valor','De quem','Descrição','Instituição']);
+    const tab=await this.cofreTab();
+    await this.ensureSheet(tab,['Data','Cofrinho','Tipo','Valor','De quem','Descrição','Instituição']);
     const row=[fmtDate(tx.date),textToSheet(tx.cofrinho),tx.tipo||'Depósito',valorToSheet(tx.valor),tx.deQuem||'',textToSheet(tx.desc),textToSheet(tx.instituicao)];
-    return this.api('/values/Cofrinhos!A:G:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS','POST',{values:[row]});
+    return this.api(`/values/${tab}!A:G:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,'POST',{values:[row]});
   }
 }
 
@@ -1107,6 +1300,19 @@ function calcDebt(rows){
   return{moz:Math.max(0,moz),lin:Math.max(0,lin),net:moz-lin};
 }
 
+// Meses marcados como pagos na aba "Resumo mensal": cada um vira uma quitação só em memória,
+// do valor exato do saldo do mês, para as telas de saldo mostrarem o mês quite.
+function quitacoesDoResumo(rows,acertos){
+  const porMes={};
+  for(const r of rows){const m=debtMk(r);if(acertos[m]?.pago)(porMes[m]=porMes[m]||[]).push(r);}
+  return Object.entries(porMes).flatMap(([m,rs])=>{
+    const{net}=calcDebt(rs);
+    if(Math.abs(net)<0.005)return[];
+    const de=net>0?'Mozicho':'Lindito',para=net>0?'Lindito':'Mozicho';
+    return[{virtual:true,date:m+'-28',desc:`Quitação total — ${mlabel(m)} — ${de} → ${para}`,valor:Math.abs(net),categoria:'Quitação',subcategoria:'',deQuem:de,quemPagou:de,forma:'',instituicao:''}];
+  });
+}
+
 function totalPessoa(rows,pessoa){
   // Conta só gastos reais — exclui Quitação e Receita
   const regular=rows.filter(r=>!NON_GASTO.has(r.categoria));
@@ -1369,7 +1575,7 @@ function QuitacaoModal({onClose,onSave,debt,data,preSelMonth}){
 
   const devedor=activeDebt.net>0?'Mozicho':'Lindito';
   const credor=activeDebt.net>0?'Lindito':'Mozicho';
-  const [tipo,setTipo]=useState('parcial');
+  const [tipo,setTipo]=useState(QUITA_POR_MES?'total':'parcial');
   const [valor,setValor]=useState('');
   const valNum=parseFloat(valor.replace(',','.'))||0;
   const total=Math.abs(activeDebt.net);
@@ -1421,7 +1627,7 @@ function QuitacaoModal({onClose,onSave,debt,data,preSelMonth}){
             <div className="field">
               <div className="fl">Tipo de quitação</div>
               <div className="chip-row">
-                <button className={`chip ${tipo==='parcial'?'active acc':''}`} onClick={()=>setTipo('parcial')} style={tipo==='parcial'?{background:'var(--accent)',color:'#fff',borderColor:'var(--accent)'}:{}}>Parcial</button>
+                {!QUITA_POR_MES&&<button className={`chip ${tipo==='parcial'?'active acc':''}`} onClick={()=>setTipo('parcial')} style={tipo==='parcial'?{background:'var(--accent)',color:'#fff',borderColor:'var(--accent)'}:{}}>Parcial</button>}
                 <button className={`chip ${tipo==='total'?'active acc':''}`} onClick={()=>setTipo('total')} style={tipo==='total'?{background:'var(--green)',color:'#fff',borderColor:'var(--green)'}:{}}>Total — {fmt(total)}</button>
               </div>
             </div>
@@ -1512,7 +1718,7 @@ function EditModal({entry,onClose,onSave,onDelete,catActions}){
             {withCurrent(getAllCats(),form.categoria).map(c=><option key={c} value={c}>{getCatEmoji(c)} {c}</option>)}
           </select>
         </div>
-        {isGasto&&form.categoria&&<SubcategoriaField cat={form.categoria} value={form.subcategoria} onChange={v=>set('subcategoria',v)} catActions={catActions}/>}
+        {form.categoria&&form.categoria!=='Quitação'&&<SubcategoriaField cat={form.categoria} value={form.subcategoria} onChange={v=>set('subcategoria',v)} catActions={catActions}/>}
         <div className="field">
           <div className="fl">De quem?</div>
           <div className="chip-row">
@@ -1573,6 +1779,7 @@ function AddModal({onClose,onSave,onSaveCofrinho,cofrinhoData=[],defaultPessoa,d
   const [desc,setDesc]=useState('');
   const [cat,setCat]=useState(()=>getCats().includes('Alimentação')?'Alimentação':getCats()[0]||'');
   const [subcategoria,setSubcategoria]=useState('');
+  const [subReceita,setSubReceita]=useState('');
   const chooseCat=c=>{setCat(c);setSubcategoria('');};
   const [deQuem,setDeQuem]=useState(defaultPessoa==='Conjunto'?'Conjunto':defaultPessoa||'Conjunto');
   const [pago,setPago]=useState(defaultPessoa==='Mozicho'?'Mozicho':'Lindito');
@@ -1687,11 +1894,11 @@ function AddModal({onClose,onSave,onSaveCofrinho,cofrinhoData=[],defaultPessoa,d
           const lastDay=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
           const useDia=Math.min(dia,lastDay);
           const dateStr=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(useDia).padStart(2,'0')}`;
-          entries.push({date:dateStr,desc:n>1?`${desc} (${i+1}/${n})`:desc,valor:v,categoria:'Receita',deQuem,quemPagou:deQuem==='Conjunto'?'Lindito':deQuem});
+          entries.push({date:dateStr,desc:n>1?`${desc} (${i+1}/${n})`:desc,valor:v,categoria:'Receita',subcategoria:subReceita,deQuem,quemPagou:deQuem==='Conjunto'?'Lindito':deQuem});
         }
         submit(entries);
       } else {
-        submit({date,desc,valor:v,categoria:'Receita',deQuem,quemPagou:deQuem==='Conjunto'?'Lindito':deQuem});
+        submit({date,desc,valor:v,categoria:'Receita',subcategoria:subReceita,deQuem,quemPagou:deQuem==='Conjunto'?'Lindito':deQuem});
       }
     } else {
       if(!desc)return;
@@ -1988,6 +2195,7 @@ function AddModal({onClose,onSave,onSaveCofrinho,cofrinhoData=[],defaultPessoa,d
           </div>
         )}
 
+        {mode==='receita'&&<SubcategoriaField cat="Receita" value={subReceita} onChange={setSubReceita} catActions={catActions}/>}
         {mode==='receita'&&(
           <div className="field">
             <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'12px 14px',background:recorrente?'var(--conj-bg)':'var(--bg3)',border:`1.5px solid ${recorrente?'var(--conj)':'var(--border)'}`,borderRadius:12,cursor:'pointer'}} onClick={()=>setRecorrente(p=>!p)}>
@@ -3187,7 +3395,7 @@ function Home({data,pessoa,setPessoa,budgetData,setBudgetData,cofrinhoData=[],sy
             return d>=loD&&d<=hiD;
           };
           const recentes=[...allPersonRows]
-            .filter(r=>inWindow(r.date))
+            .filter(r=>inWindow(r.date)&&!r.virtual)
             .sort((a,b)=>b.date>a.date?1:b.date<a.date?-1:0);
           if(recentes.length===0){
             return<div style={{textAlign:'center',color:'var(--text3)',padding:'16px 0',fontSize:13}}>Nenhum lançamento nos 10 dias antes ou depois de hoje</div>;
@@ -3716,10 +3924,10 @@ function CategoriasModal({onClose,catActions,data}){
                     {isOpen?'▾':'▸'} {subs.length} subcategoria{subs.length!==1?'s':''}
                   </button>
                 </div>
-                <button onClick={()=>removeCat(c)} disabled={n>0}
+                {!CAT_BASE.legenda&&<button onClick={()=>removeCat(c)} disabled={n>0}
                   style={{padding:'6px 10px',borderRadius:8,background:n>0?'var(--bg3)':'var(--moz-bg)',color:n>0?'var(--text3)':'var(--moz)',border:'none',fontSize:12,fontWeight:700,opacity:n>0?0.5:1,cursor:n>0?'not-allowed':'pointer'}}>
                   Remover
-                </button>
+                </button>}
               </div>
               {isOpen&&(
                 <div style={{margin:'0 0 12px 46px'}}>
@@ -3741,7 +3949,7 @@ function CategoriasModal({onClose,catActions,data}){
           })}
         </div>
         <div style={{padding:'12px 20px 0',fontSize:11,color:'var(--text2)',textAlign:'center',lineHeight:1.5}}>
-          As categorias e subcategorias ficam na aba "Categorias" da planilha e valem para os dois celulares. Só dá para remover o que não tem lançamentos.
+          As categorias e subcategorias ficam na aba "{CAT_BASE.legenda?'Legenda':'Categorias'}" da planilha e valem para os dois celulares. Só dá para remover o que não tem lançamentos.{CAT_BASE.legenda?' Para remover uma categoria inteira, use a planilha.':''}
         </div>
         {showNew&&<NovaCategoriaModal onClose={()=>setShowNew(false)} onSave={catActions.addCat}/>}
       </div>
@@ -4103,8 +4311,10 @@ function App(){
   const loadRows=useCallback(async()=>{
     const seq=++readSeq.current;
     const rows=await db.getAll();
+    if(db.legenda)rows.push(...quitacoesDoResumo(rows,await db.getAcertos()));
     if(dbRef.current!==db||seq<appliedSeq.current)return;
     appliedSeq.current=seq;
+    QUITA_POR_MES=db.legenda;
     setCatRows(rows);
     setIgnoredRows(db.ignoredRows);
     setData(rows);
@@ -4212,6 +4422,11 @@ function App(){
           showToast('Sua sessão expirou. Entre com o Google e toque em salvar de novo.','err');
           return false;
         }
+        if(e.semResumo){
+          setSyncStatus('ok');
+          showToast('A planilha não tem a aba de resumo desse mês. Nada foi gravado.','err');
+          return false;
+        }
         if(e.conflict){
           showToast('Este lançamento foi alterado ou excluído em outro aparelho. Nada foi gravado. Confira a lista atualizada.','err');
           await reload().then(()=>setSyncStatus('ok'),()=>{});
@@ -4238,6 +4453,14 @@ function App(){
 
   function handleSave(entry){
     const entries=Array.isArray(entry)?entry:[entry];
+    if(QUITA_POR_MES&&entries[0].categoria==='Quitação'){
+      const m=debtMk(entries[0]),saldo=Math.abs(calcDebt(data.filter(r=>debtMk(r)===m)).net);
+      if(Math.abs(entries[0].valor-saldo)>=0.01){
+        showToast(`Nesta planilha a quitação é do mês inteiro. O valor de ${mlabel(m)} é ${fmt(saldo)}.`,'err');
+        return false;
+      }
+      return saveToSheets(()=>db.marcarPago(m),loadRows,`🤝 ${mlabel(m)} marcado como pago na planilha!`,'Não foi possível marcar o pagamento na planilha.');
+    }
     return saveToSheets(()=>db.append(entries),loadRows,
       entries.length>1?`💳 ${entries.length} lançamentos salvos na planilha!`:'💾 Salvo no Google Sheets!',
       'Não foi possível salvar na planilha. Nada foi gravado.');
@@ -4257,7 +4480,7 @@ function App(){
     return saveToSheets(()=>db.saveCategorias(change,rename),()=>Promise.all([loadCats(),rename&&loadRows()]),okMsg,'Não foi possível salvar as categorias na planilha.');
   }
   // Uma categoria que só existe nos lançamentos entra na aba ao ganhar subcategoria
-  const subsOf=(b,cat)=>{if(!b.list.includes(cat))b.list.push(cat);return b.subs[cat]=b.subs[cat]||[];};
+  const subsOf=(b,cat)=>{if(cat!=='Receita'&&!b.list.includes(cat))b.list.push(cat);return b.subs[cat]=b.subs[cat]||[];};
   const catActions={
     addCat:(nome,emoji,cor)=>saveCats(b=>{if(!b.list.includes(nome))b.list.push(nome);b.emoji[nome]=emoji;b.color[nome]=cor;},'📂 Categoria criada!'),
     removeCat:cat=>saveCats(b=>{b.list=b.list.filter(c=>c!==cat);delete b.subs[cat];},'Categoria removida.'),
@@ -4283,6 +4506,26 @@ function App(){
       tx.tipo==='Retirada'?'🐷 Retirada registrada!':'🐷 Guardado no cofrinho!','Erro ao salvar no cofrinho.');
   }
 
+  // Troca a planilha sem refazer a configuração. Confere o acesso antes de mudar.
+  async function trocarPlanilha(){
+    const txt=(window.prompt('Cole aqui o link (ou o ID) da nova planilha do Google:')||'').trim();
+    if(!txt)return;
+    const id=(/\/d\/([\w-]+)/.exec(txt)||[])[1]||txt;
+    if(id===sheetId){showToast('O app já usa essa planilha.','info');return;}
+    if(!/^[\w-]{20,}$/.test(id)){showToast('Esse link não parece ser de uma planilha do Google.','err');return;}
+    try{
+      const nova=new SheetsDB(id,token);
+      const meta=await nova.api('?fields=properties.title,sheets.properties.title');
+      if(!meta.sheets.some(x=>x.properties.title.toLowerCase()===SHEET_NAME.toLowerCase())){showToast(`A planilha "${meta.properties.title}" não tem a aba "${SHEET_NAME}".`,'err');return;}
+      if(!window.confirm(`Usar a planilha "${meta.properties.title}"?`))return;
+      localStorage.setItem('g_sheet_id',id);
+      location.reload();
+    }catch(e){
+      if(e.status===401){expire();showToast('Sua sessão expirou. Entre com o Google e tente de novo.','err');return;}
+      showToast(e.status===403||e.status===404?'Esta conta Google não tem acesso a essa planilha.':'Não foi possível abrir essa planilha agora.','err');
+    }
+  }
+
   function handleSignOut(){
     signOut();
     setData([]);setBudgetData({});setCofrinhoData([]);setIgnoredRows([]);
@@ -4295,6 +4538,7 @@ function App(){
   },[]);
 
   const debtTotal=calcDebt(data);
+  const histData=useMemo(()=>data.filter(r=>!r.virtual),[data]);
 
   if(!setupDone)return(<SetupScreen onDone={()=>setSetupDone(true)}/>);
   // Com um formulário aberto, a tela continua para não perder o que foi digitado
@@ -4313,7 +4557,7 @@ function App(){
       {tab==='home'&&<Home data={data} pessoa={pessoa} setPessoa={setPessoa} budgetData={budgetData} setBudgetData={setBudgetData} cofrinhoData={cofrinhoData} syncStatus={syncStatus} syncBudgetToSheets={syncBudgetToSheets} saveMetasToSheets={saveMetasToSheets} onRefresh={()=>syncAll()} onAddReceita={()=>{setAddMode('receita');setShowAdd(true);}}/>}
       {tab==='saldos'&&<Saldos data={data} onQuit={(m)=>{setQuitPreMonth(m||null);setShowQuit(true);}} onRefresh={()=>syncAll()} syncStatus={syncStatus}/>}
       {tab==='cofrinhos'&&<Cofrinhos cofrinhoData={cofrinhoData} onWithdraw={handleCofrinho} onDeposit={()=>{setAddMode('cofrinho');setShowAdd(true);}} onRefresh={()=>syncAll()} syncStatus={syncStatus}/>}
-      {tab==='historico'&&<Historico data={data} pessoa={pessoa} onEdit={setEditEntry} onRefresh={()=>syncAll()} syncStatus={syncStatus}/>}
+      {tab==='historico'&&<Historico data={histData} pessoa={pessoa} onEdit={setEditEntry} onRefresh={()=>syncAll()} syncStatus={syncStatus}/>}
       {tab==='config'&&(
         <div className="screen" style={{paddingLeft:16,paddingRight:16}}>
           <div style={{padding:'calc(14px + var(--safe-t)) 0 20px'}}><div style={{fontSize:22,fontWeight:800}}>Configurações</div></div>
@@ -4331,6 +4575,7 @@ function App(){
                   style={{display:'flex',alignItems:'center',justifyContent:'center',gap:8,width:'100%',padding:'12px',borderRadius:12,background:'var(--conj-bg)',color:'var(--conj)',border:'1.5px solid var(--conj-border)',fontSize:13,fontWeight:700,textDecoration:'none',marginBottom:10}}>
                   📊 Abrir planilha original
                 </a>
+                <button onClick={trocarPlanilha} style={{width:'100%',padding:'12px',borderRadius:12,background:'var(--accent-bg)',color:'var(--accent)',border:'1.5px solid var(--accent)',fontSize:13,fontWeight:700,marginBottom:10}}>🔄 Trocar planilha</button>
                 <div style={{display:'flex',gap:8}}>
                   <button onClick={()=>syncAll()} style={{flex:1,padding:'10px',borderRadius:12,background:'var(--accent)',color:'#fff',fontSize:13,fontWeight:700}}>⟳ Sincronizar</button>
                   <button onClick={handleSignOut} style={{flex:1,padding:'10px',borderRadius:12,background:'var(--bg3)',color:'var(--text2)',fontSize:13,fontWeight:600}}>Desconectar</button>
