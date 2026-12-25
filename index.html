@@ -101,12 +101,11 @@ input,select,textarea{font-family:inherit;color:var(--text);background:transpare
 .person-pill.moz.active{background:var(--moz);color:#fff}
 .person-pill.conj{background:var(--conj-bg);color:var(--conj);border-color:var(--conj-border)}
 .person-pill.conj.active{background:var(--conj);color:#fff}
-.toast{position:fixed;bottom:calc(var(--nav-h) + var(--safe-b) + 76px);left:50%;transform:translateX(-50%);padding:11px 22px;border-radius:24px;font-size:13px;font-weight:700;z-index:300;animation:toastIn 0.3s ease,toastOut 0.3s ease 2s forwards;white-space:nowrap;box-shadow:0 4px 20px rgba(0,0,0,0.15)}
+.toast{position:fixed;bottom:calc(var(--nav-h) + var(--safe-b) + 76px);left:50%;transform:translateX(-50%);padding:11px 22px;border-radius:24px;font-size:13px;font-weight:700;z-index:300;animation:toastIn 0.3s ease;width:max-content;max-width:calc(100vw - 32px);text-align:center;box-shadow:0 4px 20px rgba(0,0,0,0.15)}
 .toast.ok{background:var(--green);color:#fff}
 .toast.err{background:var(--red);color:#fff}
 .toast.info{background:var(--accent);color:#fff}
 @keyframes toastIn{from{opacity:0;transform:translateX(-50%) translateY(10px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
-@keyframes toastOut{to{opacity:0;transform:translateX(-50%) translateY(-8px)}}
 .scroll-row{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
 .sync-bar{position:fixed;top:0;left:0;right:0;background:var(--accent);color:#fff;font-size:12px;font-weight:600;padding:calc(var(--safe-t) + 6px) 16px 6px;text-align:center;z-index:150;animation:slideDown 0.3s ease}
 @keyframes slideDown{from{transform:translateY(-100%)}to{transform:translateY(0)}}
@@ -119,9 +118,16 @@ input,select,textarea{font-family:inherit;color:var(--text);background:transpare
 </style>
 </head>
 <body>
-<div id="root"></div>
-<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
-<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<div id="root"><div style="margin:auto;font-size:14px;color:var(--text2)">Carregando…</div></div>
+<script>
+// Se a internet falhar ao abrir, mostra um aviso em vez de uma tela em branco
+function showLoadError(){
+  document.getElementById('root').innerHTML='<div style="margin:auto;padding:24px;text-align:center"><div style="font-size:34px;margin-bottom:12px">📵</div><div style="font-size:18px;font-weight:800;margin-bottom:8px">Não foi possível abrir</div><div style="font-size:14px;color:var(--text2);margin-bottom:20px">Verifique a internet e tente de novo.</div><button onclick="location.reload()" style="padding:13px 24px;background:var(--accent);color:#fff;border-radius:14px;font-size:15px;font-weight:700">Tentar de novo</button></div>';
+}
+window.addEventListener('DOMContentLoaded',function(){if(!window.React||!window.ReactDOM||!window.Babel)showLoadError();});
+</script>
+<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" integrity="sha384-DGyLxAyjq0f9SPpVevD6IgztCFlnMF6oW/XQGmfe+IsZ8TqEiDrcHkMLKI6fiB/Z" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" integrity="sha384-gTGxhz21lVGYNMcdJOyq01Edg0jhn/c22nsx0kyqP0TxaV5WVdsSH1fSDUf5YJj1" crossorigin="anonymous"></script>
 <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
 <script type="text/babel">
 const {useState,useEffect,useRef,useMemo,useCallback} = React;
@@ -143,6 +149,20 @@ function loadCatStore(){
   return{list:[...DEFAULT_CATS],emoji:{...DEFAULT_CAT_EMOJI},color:{...DEFAULT_CAT_COLOR}};
 }
 function saveCatStore(store){localStorage.setItem('gastos_cats_v1',JSON.stringify(store));}
+// Inclui categorias usadas na planilha que este aparelho ainda não conhece
+// (ex: criadas no outro celular), para aparecerem nos filtros e nas estimativas.
+function addCatsFromRows(rows){
+  const fixed=new Set(['Quitação','Receita']);
+  let changed=false;
+  for(const {categoria:c} of rows){
+    if(!c||fixed.has(c)||CAT_STORE.list.includes(c))continue;
+    CAT_STORE.list.push(c);
+    if(!CAT_STORE.emoji[c]&&!DEFAULT_CAT_EMOJI[c])CAT_STORE.emoji[c]='📌';
+    if(!CAT_STORE.color[c]&&!DEFAULT_CAT_COLOR[c])CAT_STORE.color[c]=EXTRA_PALETTE[CAT_STORE.list.length%EXTRA_PALETTE.length];
+    changed=true;
+  }
+  if(changed)saveCatStore(CAT_STORE);
+}
 // Refs globais — preenchidas via React state pelo App, lidas em qualquer lugar
 let CAT_STORE=loadCatStore();
 // Versão "live" dos accessors usados pelos componentes
@@ -261,204 +281,209 @@ function startRedirectLogin(clientId){
 })();
 const SHEET_NAME='Base de dados';
 
+// Descrições como "10/12", "+ leite" ou "=..." seriam convertidas pela planilha em
+// data ou fórmula. O apóstrofo inicial faz o Google guardar o texto como foi digitado.
+function textToSheet(v){
+  const s=String(v||'').trim();
+  return/^([=+\-@'\d]|R\$|(true|false|verdadeiro|falso)$|(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez))/i.test(s)?"'"+s:s;
+}
+// Conteúdo original da linha, usado para confirmar que ela não mudou antes de gravar
+function rowKey(row){return JSON.stringify(Array.from({length:8},(_,i)=>String(row?.[i]??'')));}
+function cellStr(v){return String(v??'').trim();}
+
 class SheetsDB {
   constructor(sheetId, token){
     this.sheetId=sheetId;
     this.token=token;
     this.base=`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}`;
+    this.ignoredRows=[];
   }
   headers(){return{'Authorization':`Bearer ${this.token}`,'Content-Type':'application/json'}}
 
+  // Toda chamada passa por aqui: uma resposta de erro nunca é tratada como sucesso
+  async api(path,method='GET',body){
+    const r=await fetch(this.base+path,{method,headers:this.headers(),body:body?JSON.stringify(body):undefined});
+    if(!r.ok){
+      const e=new Error(await r.text().catch(()=>'')||`Erro ${r.status}`);
+      e.status=r.status;
+      throw e;
+    }
+    return r.json();
+  }
+
+  // UNFORMATTED_VALUE traz o número exato (com todos os centavos), sem depender do
+  // formato da célula. FORMATTED_STRING mantém as datas como texto (ex: "01/10/2025").
+  async readValues(range){
+    const d=await this.api(`/values/${range}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING`);
+    return d.values||[];
+  }
+
+  // Como readValues, mas devolve null se a aba ainda não foi criada
+  async readOptional(title,range){
+    try{return await this.readValues(range);}
+    catch(e){
+      if(e.status===400&&!(await this.findSheet(title)))return null;
+      throw e;
+    }
+  }
+
+  async findSheet(title){
+    const meta=await this.api('?fields=sheets.properties(sheetId,title)');
+    return(meta.sheets||[]).map(s=>s.properties).find(p=>p.title.toLowerCase()===title.toLowerCase());
+  }
+
+  async ensureSheet(title,header){
+    if(await this.findSheet(title))return;
+    await this.api(':batchUpdate','POST',{requests:[{addSheet:{properties:{title}}}]});
+    const lastCol=String.fromCharCode(64+header.length);
+    await this.api(`/values/${title}!A1:${lastCol}1?valueInputOption=RAW`,'PUT',{values:[header]});
+  }
+
   async getAll(){
-    // valueRenderOption=FORMATTED_VALUE garante que datas vêm como string formatada pela célula
-    // (ex: "01/10/2025") em vez de serial number, independente da formatação da célula.
-    // dateTimeRenderOption não é necessário com FORMATTED_VALUE mas reforça o comportamento.
     // Colunas: A Data | B Descrição | C Valor | D Categoria | E De quem | F Quem pagou | G Forma de pagamento | H Instituição
-    const r=await fetch(`${this.base}/values/${SHEET_NAME}!A:H?valueRenderOption=FORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING`,{headers:this.headers()});
-    if(!r.ok)throw new Error(await r.text());
-    const d=await r.json();
-    const rows=d.values||[];
-    if(rows.length<2)return[];
-    return rows.slice(1).filter(r=>r[1]&&r[2]).map((r,i)=>({
-      _row:i+2,
-      date:normalizeDate(r[0]),
-      desc:r[1]||'',
-      valor:parseValor(r[2]),
-      categoria:normalizeCat(r[3]||''),
-      deQuem:r[4]||'',
-      quemPagou:r[5]||'',
-      forma:r[6]||'',
-      instituicao:r[7]||''
-    }));
+    const rows=await this.readValues(`${SHEET_NAME}!A:H`);
+    const out=[],ignored=[];
+    // O número da linha vem da posição real na planilha, contando linhas em branco
+    rows.forEach((r,i)=>{
+      if(i===0)return;
+      const desc=cellStr(r[1]),valor=cellStr(r[2]);
+      if(!desc||!valor){
+        if(r.some(c=>cellStr(c)))ignored.push(i+1);
+        return;
+      }
+      out.push({
+        _row:i+1,
+        _key:rowKey(r),
+        date:normalizeDate(r[0]),
+        desc,
+        valor:parseValor(r[2]),
+        categoria:normalizeCat(r[3]),
+        deQuem:cellStr(r[4]),
+        quemPagou:cellStr(r[5]),
+        forma:cellStr(r[6]),
+        instituicao:cellStr(r[7])
+      });
+    });
+    this.ignoredRows=ignored;
+    return out;
   }
 
-  async append(entry){
-    const dateBR=fmtDate(entry.date);
-    const row=[[dateBR,entry.desc,valorToSheet(entry.valor),normalizeCat(entry.categoria),entry.deQuem,entry.quemPagou,entry.forma||'',entry.instituicao||'']];
-    const r=await fetch(`${this.base}/values/${SHEET_NAME}!A:H:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,{
-      method:'POST',headers:this.headers(),
-      body:JSON.stringify({values:row})
-    });
-    if(!r.ok)throw new Error(await r.text());
-    return r.json();
+  // Grava todos os lançamentos numa única operação: ou entram todos, ou nenhum
+  async append(entries){
+    const values=entries.map(e=>[fmtDate(e.date),textToSheet(e.desc),valorToSheet(e.valor),normalizeCat(e.categoria),e.deQuem,e.quemPagou,textToSheet(e.forma),textToSheet(e.instituicao)]);
+    return this.api(`/values/${SHEET_NAME}!A:H:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,'POST',{values});
   }
 
-  async update(rowNum, entry){
-    const dateBR=fmtDate(entry.date);
-    const row=[[dateBR,entry.desc,valorToSheet(entry.valor),normalizeCat(entry.categoria),entry.deQuem,entry.quemPagou,entry.forma||'',entry.instituicao||'']];
-    const r=await fetch(`${this.base}/values/${SHEET_NAME}!A${rowNum}:H${rowNum}?valueInputOption=USER_ENTERED`,{
-      method:'PUT',headers:this.headers(),
-      body:JSON.stringify({values:row})
+  // Confere na planilha onde o lançamento está agora. A linha pode ter mudado de
+  // lugar se alguém incluiu ou excluiu algo em outro aparelho.
+  async locateRow(entry){
+    const rows=await this.readValues(`${SHEET_NAME}!A:H`);
+    if(rowKey(rows[entry._row-1])===entry._key)return entry._row;
+    let best=0;
+    rows.forEach((r,i)=>{
+      if(i===0||rowKey(r)!==entry._key)return;
+      if(!best||Math.abs(i+1-entry._row)<Math.abs(best-entry._row))best=i+1;
     });
-    if(!r.ok)throw new Error(await r.text());
-    return r.json();
+    if(!best){
+      const e=new Error('Lançamento não encontrado');
+      e.conflict=true;
+      throw e;
+    }
+    return best;
   }
 
-  async delete(rowNum){
-    const sheetMeta=await fetch(this.base,{headers:this.headers()});
-    const meta=await sheetMeta.json();
-    const sheet=meta.sheets.find(s=>s.properties.title===SHEET_NAME);
-    const sheetId=sheet?.properties?.sheetId||0;
-    const r=await fetch(`${this.base}:batchUpdate`,{
-      method:'POST',headers:this.headers(),
-      body:JSON.stringify({requests:[{deleteDimension:{range:{sheetId,dimension:'ROWS',startIndex:rowNum-1,endIndex:rowNum}}}]})
-    });
-    if(!r.ok)throw new Error(await r.text());
-    return r.json();
+  async update(entry,updated){
+    // null = célula não é alterada; só grava os campos que mudaram
+    const diff=(k,v)=>updated[k]===entry[k]?null:v;
+    const row=[
+      diff('date',fmtDate(updated.date)),
+      diff('desc',textToSheet(updated.desc)),
+      diff('valor',valorToSheet(updated.valor)),
+      diff('categoria',normalizeCat(updated.categoria)),
+      diff('deQuem',updated.deQuem),
+      diff('quemPagou',updated.quemPagou),
+      diff('forma',textToSheet(updated.forma)),
+      diff('instituicao',textToSheet(updated.instituicao))
+    ];
+    if(row.every(v=>v===null))return;
+    const n=await this.locateRow(entry);
+    return this.api(`/values/${SHEET_NAME}!A${n}:H${n}?valueInputOption=USER_ENTERED`,'PUT',{values:[row]});
+  }
+
+  async delete(entry){
+    const sheet=await this.findSheet(SHEET_NAME);
+    if(!sheet)throw new Error(`Aba "${SHEET_NAME}" não encontrada`);
+    const n=await this.locateRow(entry);
+    return this.api(':batchUpdate','POST',{requests:[{deleteDimension:{range:{sheetId:sheet.sheetId,dimension:'ROWS',startIndex:n-1,endIndex:n}}}]});
   }
 
   // ── Budget sheet helpers ──────────────────────────────────────────────────────
   // Aba "Orçamentos" com colunas: Mês | Renda Lindito | Renda Mozicho | Extras (JSON) | Metas (JSON)
-  async ensureBudgetSheet(){
-    const meta=await (await fetch(this.base,{headers:this.headers()})).json();
-    const exists=meta.sheets?.some(s=>s.properties.title==='Orçamentos');
-    if(!exists){
-      await fetch(`${this.base}:batchUpdate`,{
-        method:'POST',headers:this.headers(),
-        body:JSON.stringify({requests:[{addSheet:{properties:{title:'Orçamentos'}}}]})
-      });
-      // Header row
-      await fetch(`${this.base}/values/Orçamentos!A1:E1?valueInputOption=RAW`,{
-        method:'PUT',headers:this.headers(),
-        body:JSON.stringify({values:[['Mês','Renda Lindito','Renda Mozicho','Extras','Metas']]})
-      });
-    }
+  ensureBudgetSheet(){
+    return this.ensureSheet('Orçamentos',['Mês','Renda Lindito','Renda Mozicho','Extras','Metas']);
   }
 
   async getBudgets(){
-    try{
-      const r=await fetch(`${this.base}/values/Orçamentos!A:E`,{headers:this.headers()});
-      if(!r.ok)return{};
-      const d=await r.json();
-      const rows=(d.values||[]).slice(1); // skip header
-      const result={};
-      for(const row of rows){
-        if(!row[0])continue;
-        const mk=row[0];
-        let extras=[];
-        try{extras=JSON.parse(row[3]||'[]');}catch{}
-        let metas={};
-        try{metas=JSON.parse(row[4]||'{}');}catch{}
-        result[mk]={budgets:{Lindito:parseFloat(row[1])||0,Mozicho:parseFloat(row[2])||0},extras,metas};
-      }
-      return result;
-    }catch{return{};}
+    const rows=await this.readOptional('Orçamentos','Orçamentos!A:E')||[];
+    const result={};
+    for(const row of rows.slice(1)){
+      const mk=toMk(row[0]);
+      if(!mk)continue;
+      let extras=[];
+      try{extras=JSON.parse(row[3]||'[]')||[];}catch{}
+      let metas={};
+      try{metas=JSON.parse(row[4]||'{}')||{};}catch{}
+      result[mk]={budgets:{Lindito:parseValor(row[1]),Mozicho:parseValor(row[2])},extras,metas};
+    }
+    return result;
   }
 
-  // Salva apenas as metas (estimativas por categoria) do mês na coluna E,
-  // sem mexer no orçamento (renda/extras) já gravado.
-  async saveMetas(monthKey,metas){
+  // Linha de cada mês. Se houver mês repetido, vale a última, a mesma que getBudgets lê.
+  async budgetRowByMonth(){
     await this.ensureBudgetSheet();
-    const r=await fetch(`${this.base}/values/Orçamentos!A:A`,{headers:this.headers()});
-    const d=await r.json();
-    const rows=d.values||[];
-    const rowIdx=rows.findIndex(rr=>rr[0]===monthKey);
+    const rows=await this.readValues('Orçamentos!A:A');
+    const map={};
+    rows.forEach((r,i)=>{const mk=i>0&&toMk(r[0]);if(mk)map[mk]=i+1;});
+    return map;
+  }
+
+  // Salva apenas as metas (estimativas por categoria) na coluna E dos meses informados,
+  // sem mexer no orçamento (renda/extras) já gravado.
+  async saveMetas(months,metas){
+    const rowOf=await this.budgetRowByMonth();
     const json=JSON.stringify(metas||{});
-    if(rowIdx>=1){
-      const rowNum=rowIdx+1;
-      await fetch(`${this.base}/values/Orçamentos!E${rowNum}?valueInputOption=RAW`,{
-        method:'PUT',headers:this.headers(),
-        body:JSON.stringify({values:[[json]]})
-      });
-    }else{
-      // Cria a linha do mês com renda zerada e as metas
-      await fetch(`${this.base}/values/Orçamentos!A:E:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,{
-        method:'POST',headers:this.headers(),
-        body:JSON.stringify({values:[[monthKey,0,0,'[]',json]]})
-      });
-    }
+    const data=months.filter(m=>rowOf[m]).map(m=>({range:`Orçamentos!E${rowOf[m]}`,values:[[json]]}));
+    const novos=months.filter(m=>!rowOf[m]).map(m=>[m,0,0,'[]',json]);
+    if(data.length)await this.api('/values:batchUpdate','POST',{valueInputOption:'RAW',data});
+    if(novos.length)await this.api('/values/Orçamentos!A:E:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS','POST',{values:novos});
   }
 
   async saveBudget(monthKey,budgets,extras){
-    await this.ensureBudgetSheet();
-    // Read all to find or append the row for this month
-    const r=await fetch(`${this.base}/values/Orçamentos!A:A`,{headers:this.headers()});
-    const d=await r.json();
-    const rows=d.values||[];
-    const rowIdx=rows.findIndex(r=>r[0]===monthKey);
+    const n=(await this.budgetRowByMonth())[monthKey];
     const values=[[monthKey,budgets.Lindito||0,budgets.Mozicho||0,JSON.stringify(extras||[])]];
-
-    if(rowIdx>=1){
-      // Update existing row (rowIdx is 0-based, sheets is 1-based, +1 for header)
-      const rowNum=rowIdx+1;
-      await fetch(`${this.base}/values/Orçamentos!A${rowNum}:D${rowNum}?valueInputOption=RAW`,{
-        method:'PUT',headers:this.headers(),
-        body:JSON.stringify({values})
-      });
-    }else{
-      // Append new row
-      await fetch(`${this.base}/values/Orçamentos!A:D:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,{
-        method:'POST',headers:this.headers(),
-        body:JSON.stringify({values})
-      });
-    }
+    if(n)await this.api(`/values/Orçamentos!A${n}:D${n}?valueInputOption=RAW`,'PUT',{values});
+    else await this.api('/values/Orçamentos!A:D:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS','POST',{values});
   }
 
   // ── Cofrinhos sheet helpers ───────────────────────────────────────────────────
   // Aba "Cofrinhos": Data | Cofrinho | Tipo (Depósito/Retirada) | Valor | De quem | Descrição | Instituição
-  async ensureCofrinhosSheet(){
-    const meta=await (await fetch(this.base,{headers:this.headers()})).json();
-    const exists=meta.sheets?.some(s=>s.properties.title==='Cofrinhos');
-    if(!exists){
-      await fetch(`${this.base}:batchUpdate`,{
-        method:'POST',headers:this.headers(),
-        body:JSON.stringify({requests:[{addSheet:{properties:{title:'Cofrinhos'}}}]})
-      });
-      await fetch(`${this.base}/values/Cofrinhos!A1:G1?valueInputOption=RAW`,{
-        method:'PUT',headers:this.headers(),
-        body:JSON.stringify({values:[['Data','Cofrinho','Tipo','Valor','De quem','Descrição','Instituição']]})
-      });
-    }
-  }
-
   async getCofrinhos(){
-    try{
-      const r=await fetch(`${this.base}/values/Cofrinhos!A:G?valueRenderOption=FORMATTED_VALUE`,{headers:this.headers()});
-      if(!r.ok)return[];
-      const d=await r.json();
-      const rows=(d.values||[]).slice(1);
-      return rows.filter(row=>row[1]&&row[3]).map((row,i)=>({
-        _row:i+2,
-        date:normalizeDate(row[0]),
-        cofrinho:row[1]||'',
-        tipo:row[2]||'Depósito',
-        valor:parseValor(row[3]),
-        deQuem:row[4]||'',
-        desc:row[5]||'',
-        instituicao:row[6]||''
-      }));
-    }catch{return[];}
+    const rows=await this.readOptional('Cofrinhos','Cofrinhos!A:G')||[];
+    return rows.slice(1).filter(row=>cellStr(row[1])&&cellStr(row[3])).map(row=>({
+      date:normalizeDate(row[0]),
+      cofrinho:cellStr(row[1]),
+      tipo:cellStr(row[2])||'Depósito',
+      valor:parseValor(row[3]),
+      deQuem:cellStr(row[4]),
+      desc:cellStr(row[5]),
+      instituicao:cellStr(row[6])
+    }));
   }
 
   async appendCofrinho(tx){
-    await this.ensureCofrinhosSheet();
-    const row=[[fmtDate(tx.date),tx.cofrinho,tx.tipo||'Depósito',valorToSheet(tx.valor),tx.deQuem||'',tx.desc||'',tx.instituicao||'']];
-    const r=await fetch(`${this.base}/values/Cofrinhos!A:G:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,{
-      method:'POST',headers:this.headers(),
-      body:JSON.stringify({values:row})
-    });
-    if(!r.ok)throw new Error(await r.text());
-    return r.json();
+    await this.ensureSheet('Cofrinhos',['Data','Cofrinho','Tipo','Valor','De quem','Descrição','Instituição']);
+    const row=[fmtDate(tx.date),textToSheet(tx.cofrinho),tx.tipo||'Depósito',valorToSheet(tx.valor),tx.deQuem||'',textToSheet(tx.desc),textToSheet(tx.instituicao)];
+    return this.api('/values/Cofrinhos!A:G:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS','POST',{values:[row]});
   }
 }
 
@@ -468,10 +493,12 @@ function useGoogleAuth(clientId){
   // do app) e, quando expira, tentamos renovar em silêncio sem pedir login de novo.
   const TOK_KEY='g_tok_v1';
   const readStored=()=>{
-    try{
-      const s=JSON.parse(sessionStorage.getItem(TOK_KEY)||localStorage.getItem(TOK_KEY)||'null');
-      if(s&&s.token&&s.expiry&&s.expiry>Date.now())return s;
-    }catch{}
+    for(const store of [sessionStorage,localStorage]){
+      try{
+        const s=JSON.parse(store.getItem(TOK_KEY)||'null');
+        if(s&&s.token&&s.expiry&&s.expiry>Date.now())return s;
+      }catch{}
+    }
     return null;
   };
   const stored=readStored();
@@ -536,7 +563,8 @@ function useGoogleAuth(clientId){
           setTokenExpiry(expiry);
           setTokenExpired(false);
           persist(resp.access_token,expiry);
-        }else{
+        }else if(!readStored()){
+          // Uma renovação que falha não derruba o acesso que ainda está valendo
           setToken(null);
           setTokenExpiry(0);
           setTokenExpired(true);
@@ -591,19 +619,32 @@ function useGoogleAuth(clientId){
     clearPersist();
   }
 
-  return{token,loading,signIn,signOut,tokenExpired};
+  // O Google recusou o acesso atual (vencido ou revogado): pede um novo
+  function expire(){
+    clearPersist();
+    setToken(null);
+    setTokenExpiry(0);
+    setTokenExpired(true);
+    trySilent();
+  }
+
+  return{token,loading,signIn,signOut,expire,tokenExpired};
 }
 
 // ── Data helpers ──────────────────────────────────────────────────────────────
 function parseValor(v){
   if(!v)return 0;
-  const s=String(v).trim();
+  if(typeof v==='number')return v;
   // Remove R$, spaces
-  const clean=s.replace(/R\$\s*/,'').trim();
-  // Brazilian format: 1.234,56 → remove dots, replace comma
+  const clean=String(v).replace(/R\$|\s/g,'');
+  // Com ponto e vírgula, o último é o separador decimal: 1.234,56 ou 1,234.56
   if(clean.includes(',')&&clean.includes('.')){
-    return parseFloat(clean.replace(/\./g,'').replace(',','.'))||0;
+    return clean.lastIndexOf(',')>clean.lastIndexOf('.')
+      ?parseFloat(clean.replace(/\./g,'').replace(',','.'))||0
+      :parseFloat(clean.replace(/,/g,''))||0;
   }
+  // Só ponto separando milhares: 1.234 ou 1.234.567
+  if(/^-?\d{1,3}(\.\d{3})+$/.test(clean))return parseFloat(clean.replace(/\./g,''));
   // Only comma: 1234,56
   if(clean.includes(',')&&!clean.includes('.')){
     return parseFloat(clean.replace(',','.'))||0;
@@ -630,7 +671,8 @@ function normalizeCat(c){
 }
 function normalizeDate(d){
   if(d===null||d===undefined||d==='')return'';
-  const s=String(d).trim();
+  // Descarta a hora, se houver: "25/12/2026 14:30:00"
+  const s=String(d).trim().replace(/^(\d{1,2}\/\d{1,2}\/\d{2,4})\s+\d.*$/,'$1');
   if(!s)return'';
   // Excel serial number (4-5 digits, ex: 45678)
   if(/^\d{4,5}$/.test(s)){
@@ -699,7 +741,11 @@ function mlabelShort(k){
   if(mi<0||mi>11)return k;
   return months[mi]+' '+y.slice(2);
 }
-function today(){return new Date().toISOString().slice(0,10)}
+// Data de hoje no fuso do aparelho (toISOString usaria UTC e viraria o dia às 21h)
+function today(){
+  const d=new Date();
+  return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
 
 // Retorna a chave do mês atual (YYYY-MM)
 function currentMk(){return today().slice(0,7);}
@@ -747,12 +793,16 @@ function linearRegression(pts){
 // Avalia expressão tipo "100-15" ou "50*0.9+10" sem usar eval()
 function evalCalcExpr(expr){
   if(expr==null)return 0;
-  const s=String(expr).trim().replace(/,/g,'.');
+  // Aceita × ÷ x, números brasileiros (1.234,56) e sinal negativo no começo
+  const s=String(expr).trim()
+    .replace(/[×x]/gi,'*').replace(/÷/g,'/').replace(/[−–]/g,'-')
+    .replace(/\d[\d.,]*/g,n=>n.includes(',')?n.replace(/\./g,'').replace(',','.'):/^\d{1,3}(\.\d{3})+$/.test(n)?n.replace(/\./g,''):n)
+    .replace(/(^|\()\s*-/g,(_,p)=>p+'0-');
   if(!s)return 0;
   // Se for número direto, retorna
   if(/^-?\d+(\.\d+)?$/.test(s))return parseFloat(s)||0;
   // Aceita apenas dígitos, operadores básicos, ponto, parênteses e espaço
-  if(!/^[0-9+\-*/().\s]+$/.test(s))return parseFloat(s)||0;
+  if(!/^[0-9+\-*/().\s]+$/.test(s))return 0;
   try{
     // Parser shunting-yard simples
     const tokens=s.match(/(\d+\.?\d*|[+\-*/()])/g);
@@ -771,23 +821,59 @@ function evalCalcExpr(expr){
       if(typeof t==='number')st.push(t);
       else{const b=st.pop(),a=st.pop();st.push(t==='+'?a+b:t==='-'?a-b:t==='*'?a*b:a/b);}
     }
-    return Math.round((st[0]||0)*100)/100;
+    return Number.isFinite(st[0])?Math.round(st[0]*100)/100:0;
   }catch{return 0;}
 }
 
-// Hook: faz com que o botão "voltar" do celular feche o modal em vez de sair do app
-function useBackButton(onClose,modalId){
+// Botão "voltar" do celular: fecha só o modal que está por cima, em vez de sair do app.
+// Cada modal aberto ocupa uma entrada no histórico do navegador.
+const modalStack=[];
+let ignorePops=0;
+let pendingBacks=0;
+window.addEventListener('popstate',()=>{
+  if(ignorePops>0){
+    ignorePops--;
+    // Se outro modal abriu enquanto este fechava, repõe a entrada dele no histórico
+    if(modalStack.length>(history.state?.modalDepth||0))history.pushState({modalDepth:modalStack.length},'');
+    return;
+  }
+  const top=modalStack.pop();
+  if(top){top.closedByPop=true;top.close();}
+});
+function useBackButton(onClose){
+  const closeRef=useRef(onClose);
+  closeRef.current=onClose;
   useEffect(()=>{
-    let closedByPop=false;
-    history.pushState({modal:modalId},'');
-    function onPop(){closedByPop=true;onClose();}
-    window.addEventListener('popstate',onPop);
+    const item={closedByPop:false,close:()=>closeRef.current()};
+    modalStack.push(item);
+    history.pushState({modalDepth:modalStack.length},'');
     return()=>{
-      window.removeEventListener('popstate',onPop);
-      // Se NÃO foi o botão voltar que fechou, precisa remover o entry extra do histórico
-      if(!closedByPop&&history.state?.modal===modalId){history.back();}
+      if(item.closedByPop)return;
+      modalStack.splice(modalStack.indexOf(item),1);
+      // Junta os modais fechados ao mesmo tempo em uma única volta no histórico
+      if(pendingBacks++===0)queueMicrotask(()=>{ignorePops++;history.go(-pendingBacks);pendingBacks=0;});
     };
   },[]);
+}
+// Mantém o modal aberto enquanto grava e só fecha quando a gravação deu certo,
+// para não perder o que foi digitado. Também ignora toques repetidos no botão.
+function useSaving(onClose){
+  const [saving,setSaving]=useState(false);
+  const busy=useRef(false);
+  const mounted=useRef(true);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+  async function run(action){
+    if(busy.current)return;
+    busy.current=true;
+    setSaving(true);
+    let done=false;
+    try{done=await action();}
+    finally{busy.current=false;}
+    if(!mounted.current)return;
+    setSaving(false);
+    if(done)onClose();
+  }
+  return[saving,run];
 }
 // Formata YYYY-MM-DD → DD/MM/YYYY para exibição (formato brasileiro)
 function fmtDate(d){
@@ -795,9 +881,9 @@ function fmtDate(d){
   // Excel serial
   if(/^\d{5}$/.test(d.trim())){
     const date=new Date((parseInt(d)-25569)*86400*1000);
-    const dd=String(date.getDate()).padStart(2,'0');
-    const mm=String(date.getMonth()+1).padStart(2,'0');
-    const yyyy=date.getFullYear();
+    const dd=String(date.getUTCDate()).padStart(2,'0');
+    const mm=String(date.getUTCMonth()+1).padStart(2,'0');
+    const yyyy=date.getUTCFullYear();
     return`${dd}/${mm}/${yyyy}`;
   }
   // Already DD/MM/YYYY
@@ -870,6 +956,18 @@ function toMk(d){
   return'';
 }
 
+// Mês a que o lançamento pertence no acerto entre os dois. Uma quitação vale para o mês
+// que ela quita (gravado na descrição), mesmo que o pagamento seja feito em outro mês.
+const MESES_PT=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+function debtMk(r){
+  if(r.categoria==='Quitação'){
+    const m=/—\s*(\S+)\s+(\d{4})\s*—/.exec(r.desc);
+    const mi=m?MESES_PT.indexOf(m[1].toLowerCase()):-1;
+    if(mi>=0)return`${m[2]}-${String(mi+1).padStart(2,'0')}`;
+  }
+  return toMk(r.date);
+}
+
 function calcDebt(rows){
   let moz=0,lin=0;
   for(const r of rows){
@@ -908,10 +1006,6 @@ function totalPessoa(rows,pessoa){
 // Soma receitas filtradas pela pessoa (mesma lógica de atribuição)
 function totalReceita(rows,pessoa){
   const receitas=rows.filter(r=>r.categoria==='Receita');
-  if(pessoa==='Conjunto'){
-    // Para Conjunto, soma todas as receitas não atribuídas a uma pessoa específica
-    return receitas.filter(r=>r.deQuem==='Conjunto').reduce((s,r)=>s+r.valor,0);
-  }
   if(pessoa==='Lindito'){
     const prop=receitas.filter(r=>r.deQuem==='Lindito').reduce((s,r)=>s+r.valor,0);
     const conj=receitas.filter(r=>r.deQuem==='Conjunto').reduce((s,r)=>s+r.valor,0);
@@ -922,19 +1016,21 @@ function totalReceita(rows,pessoa){
     const conj=receitas.filter(r=>r.deQuem==='Conjunto').reduce((s,r)=>s+r.valor,0);
     return prop+conj/2;
   }
-  return 0;
+  // Conjunto: renda dos dois somada, assim como os gastos em totalPessoa
+  return receitas.reduce((s,r)=>s+r.valor,0);
 }
 
 // ── Charts ────────────────────────────────────────────────────────────────────
 function Donut({segs,size=160,centerLabel,centerSub,onSegmentClick,activeLabel}){
   const total=segs.reduce((s,c)=>s+c.v,0);
-  if(!total)return null;
   let cum=-Math.PI/2;
   const r=size/2-10,cx=size/2,cy=size/2;
   const [hov,setHov]=useState(null);
   const [pinned,setPinned]=useState(null);
+  if(!total)return null;
   const paths=segs.map((seg,i)=>{
-    const angle=(seg.v/total)*2*Math.PI;
+    // Uma volta completa não seria desenhada (início = fim), então para um pouco antes
+    const angle=Math.min((seg.v/total)*2*Math.PI,2*Math.PI-0.0001);
     if(angle<0.01){cum+=angle;return null;}
     const x1=cx+r*Math.cos(cum),y1=cy+r*Math.sin(cum);
     cum+=angle;
@@ -942,7 +1038,7 @@ function Donut({segs,size=160,centerLabel,centerSub,onSegmentClick,activeLabel})
     return{...seg,i,d:`M${cx} ${cy}L${x1} ${y1}A${r} ${r} 0 ${angle>Math.PI?1:0} 1 ${x2} ${y2}Z`};
   }).filter(Boolean);
   // Se onSegmentClick é controlado externamente, usa activeLabel; senão usa pinned interno
-  const pinnedIdx=onSegmentClick?(activeLabel?paths.findIndex(p=>p.label===activeLabel):null):pinned;
+  const pinnedIdx=onSegmentClick?(activeLabel?paths.find(p=>p.label===activeLabel)?.i:null):pinned;
   const active=pinnedIdx!=null&&pinnedIdx>=0?pinnedIdx:hov;
   const hovSeg=active!==null?paths.find(p=>p.i===active):null;
   return(
@@ -1047,7 +1143,8 @@ function SetupScreen({onDone}){
 
   function save(){
     localStorage.setItem('g_client_id',clientId.trim());
-    localStorage.setItem('g_sheet_id',sheetId.trim());
+    // Aceita o ID ou o link inteiro da planilha
+    localStorage.setItem('g_sheet_id',(/\/d\/([\w-]+)/.exec(sheetId)||[])[1]||sheetId.trim());
     onDone();
   }
 
@@ -1135,18 +1232,19 @@ function AuthGate({onSignIn,onReconfigure,loading,clientId}){
 
 // ── Quitação Modal ────────────────────────────────────────────────────────────
 function QuitacaoModal({onClose,onSave,debt,data,preSelMonth}){
-  useBackButton(onClose,'quit');
+  useBackButton(onClose);
+  const [saving,run]=useSaving(onClose);
   // If data passed, allow per-month selection
-  const allMs=data?[...new Set(data.map(r=>toMk(r.date)))].sort().filter(m=>m>='2025-01').reverse():null;
+  const allMs=data?[...new Set(data.map(r=>debtMk(r)))].sort().filter(m=>m>='2025-01').reverse():null;
   // Compute months that still have pending debt
   const pendingMonths=allMs?allMs.filter(m=>{
-    const rows=data.filter(r=>toMk(r.date)===m);
+    const rows=data.filter(r=>debtMk(r)===m);
     const d=calcDebt(rows);
     return Math.abs(d.net)>=0.01;
   }):null;
 
   const [selMonth,setSelMonth]=useState(preSelMonth||(pendingMonths&&pendingMonths.length>0?pendingMonths[0]:''));
-  const monthDebt=data&&selMonth?calcDebt(data.filter(r=>toMk(r.date)===selMonth)):debt;
+  const monthDebt=data&&selMonth?calcDebt(data.filter(r=>debtMk(r)===selMonth)):debt;
   const activeDebt=data?monthDebt:debt;
 
   const devedor=activeDebt.net>0?'Mozicho':'Lindito';
@@ -1160,15 +1258,14 @@ function QuitacaoModal({onClose,onSave,debt,data,preSelMonth}){
     const v=tipo==='total'?total:valNum;
     if(v<=0)return;
     const monthLabel=selMonth?mlabel(selMonth):'';
-    onSave({
+    run(()=>onSave({
       date:today(),
       desc:`Quitação ${tipo==='total'?'total':'parcial'}${monthLabel?' — '+monthLabel:''} — ${devedor} → ${credor}`,
       valor:v,
       categoria:'Quitação',
       deQuem:devedor,
       quemPagou:devedor,
-    });
-    onClose();
+    }));
   }
 
   return(
@@ -1183,7 +1280,7 @@ function QuitacaoModal({onClose,onSave,debt,data,preSelMonth}){
             <div className="fl">Mês a quitar</div>
             <div className="scroll-row" style={{paddingBottom:4}}>
               {pendingMonths.map(m=>{
-                const d=calcDebt(data.filter(r=>toMk(r.date)===m));
+                const d=calcDebt(data.filter(r=>debtMk(r)===m));
                 const isSelected=selMonth===m;
                 return(
                   <button key={m} onClick={()=>setSelMonth(m)} style={{flexShrink:0,padding:'6px 14px',borderRadius:20,background:isSelected?'var(--red)':'var(--moz-bg)',color:isSelected?'#fff':'var(--moz)',border:`1.5px solid ${isSelected?'var(--red)':'var(--moz-border)'}`,fontSize:12,fontWeight:700,transition:'all 0.15s'}}>
@@ -1219,8 +1316,8 @@ function QuitacaoModal({onClose,onSave,debt,data,preSelMonth}){
                 {tipo==='total'?'R$ 0,00 ✅':fmt(Math.max(0,total-valNum))}
               </strong>
             </div>
-            <button className="btn" onClick={save} disabled={tipo==='parcial'&&!valNum} style={{marginTop:14,background:'var(--green)'}}>
-              Confirmar quitação
+            <button className="btn" onClick={save} disabled={saving||(tipo==='parcial'&&!(valNum>0))} style={{marginTop:14,background:'var(--green)'}}>
+              {saving?'Salvando...':'Confirmar quitação'}
             </button>
           </>
         ):(
@@ -1236,11 +1333,23 @@ function QuitacaoModal({onClose,onSave,debt,data,preSelMonth}){
 
 // ── Edit/Delete Modal ─────────────────────────────────────────────────────────
 function EditModal({entry,onClose,onSave,onDelete}){
-  useBackButton(onClose,'edit');
+  useBackButton(onClose);
   const [form,setForm]=useState({...entry,valor:entry.valor!=null?String(entry.valor):''});
   const [payVersion,setPayVersion]=useState(0);
   const set=(k,v)=>setForm(f=>({...f,[k]:v}));
   const isGasto=!NON_GASTO.has(form.categoria);
+  const [saving,run]=useSaving(onClose);
+  const [erro,setErro]=useState('');
+  // Inclui o valor atual mesmo que ele não esteja nas listas deste aparelho
+  const withCurrent=(list,v)=>v&&!list.includes(v)?[...list,v]:list;
+  function save(){
+    const valor=parseFloat(form.valor)||0;
+    if(!form.desc.trim())return setErro('Preencha a descrição.');
+    if(!form.date)return setErro('Preencha a data.');
+    if(!valor&&entry.valor)return setErro('Preencha o valor.');
+    setErro('');
+    run(()=>onSave({...form,desc:form.desc.trim(),valor}));
+  }
 
   return(
     <div className="modal-bg" onClick={e=>e.target===e.currentTarget&&onClose()}>
@@ -1259,7 +1368,8 @@ function EditModal({entry,onClose,onSave,onDelete}){
         <div className="field">
           <div className="fl">Categoria</div>
           <select className="fi" value={form.categoria} onChange={e=>set('categoria',e.target.value)}>
-            {getAllCats().slice().sort((a,b)=>a.localeCompare(b,'pt-BR')).map(c=><option key={c} value={c}>{getCatEmoji(c)} {c}</option>)}
+            {!form.categoria&&<option value="">— sem categoria —</option>}
+            {withCurrent(getAllCats(),form.categoria).slice().sort((a,b)=>a.localeCompare(b,'pt-BR')).map(c=><option key={c} value={c}>{getCatEmoji(c)} {c}</option>)}
           </select>
         </div>
         <div className="field">
@@ -1282,7 +1392,7 @@ function EditModal({entry,onClose,onSave,onDelete}){
           <div className="field">
             <div className="fl">Forma de pagamento</div>
             <div className="chip-row">
-              {getFormas().map(f=>(
+              {withCurrent(getFormas(),form.forma).map(f=>(
                 <button key={f} onClick={()=>set('forma',form.forma===f?'':f)} style={{padding:'8px 14px',borderRadius:18,fontSize:13,fontWeight:600,background:form.forma===f?'var(--accent)':'var(--bg3)',color:form.forma===f?'#fff':'var(--text2)',border:`1.5px solid ${form.forma===f?'var(--accent)':'var(--border)'}`}}>{f}</button>
               ))}
               <button onClick={()=>{const nv=window.prompt('Nova forma de pagamento:');if(nv&&nv.trim()){addForma(nv);set('forma',nv.trim());setPayVersion(v=>v+1);}}} style={{padding:'8px 14px',borderRadius:18,fontSize:13,fontWeight:700,background:'var(--bg3)',color:'var(--accent)',border:'1.5px dashed var(--border2)'}}>+ Nova</button>
@@ -1293,7 +1403,7 @@ function EditModal({entry,onClose,onSave,onDelete}){
           <div className="field">
             <div className="fl">Instituição</div>
             <div className="chip-row">
-              {getInstituicoes().map(b=>(
+              {withCurrent(getInstituicoes(),form.instituicao).map(b=>(
                 <button key={b} onClick={()=>set('instituicao',form.instituicao===b?'':b)} style={{padding:'8px 14px',borderRadius:18,fontSize:13,fontWeight:600,background:form.instituicao===b?'var(--accent)':'var(--bg3)',color:form.instituicao===b?'#fff':'var(--text2)',border:`1.5px solid ${form.instituicao===b?'var(--accent)':'var(--border)'}`}}>{b}</button>
               ))}
               <button onClick={()=>{const nv=window.prompt('Nova instituição:');if(nv&&nv.trim()){addInstituicao(nv);set('instituicao',nv.trim());setPayVersion(v=>v+1);}}} style={{padding:'8px 14px',borderRadius:18,fontSize:13,fontWeight:700,background:'var(--bg3)',color:'var(--accent)',border:'1.5px dashed var(--border2)'}}>+ Nova</button>
@@ -1304,8 +1414,9 @@ function EditModal({entry,onClose,onSave,onDelete}){
           <div className="fl">Data</div>
           <input className="fi" type="date" value={form.date} onChange={e=>set('date',e.target.value)}/>
         </div>
-        <button className="btn" onClick={()=>onSave({...form,valor:parseFloat(String(form.valor).replace(',','.'))||0})}>Salvar alterações</button>
-        <button className="btn btn-red" onClick={()=>onDelete(entry)} style={{marginTop:8,background:'transparent',color:'var(--red)',border:'1.5px solid var(--red)',borderRadius:14,padding:'13px',fontSize:15,fontWeight:700,display:'block',width:'calc(100% - 40px)',margin:'8px 20px 0',textAlign:'center'}}>
+        {erro&&<div style={{margin:'12px 20px 0',fontSize:13,color:'var(--red)',fontWeight:700,textAlign:'center'}}>{erro}</div>}
+        <button className="btn" onClick={save} disabled={saving}>{saving?'Aguarde...':'Salvar alterações'}</button>
+        <button className="btn btn-red" onClick={()=>run(()=>onDelete(entry))} disabled={saving} style={{marginTop:8,background:'transparent',color:'var(--red)',border:'1.5px solid var(--red)',borderRadius:14,padding:'13px',fontSize:15,fontWeight:700,display:'block',width:'calc(100% - 40px)',margin:'8px 20px 0',textAlign:'center'}}>
           Excluir lançamento
         </button>
       </div>
@@ -1345,6 +1456,7 @@ function AddModal({onClose,onSave,onSaveCofrinho,cofrinhoData=[],defaultPessoa,d
   // Receita recorrente
   const [recorrente,setRecorrente]=useState(false);
   const [meses,setMeses]=useState('12');
+  const contar=v=>Math.min(120,Math.max(1,parseInt(v)||1)); // meses ou parcelas, com limite de segurança
   // Calculadora
   const [calcExpr,setCalcExpr]=useState('');
   const [showCalc,setShowCalc]=useState(false);
@@ -1372,39 +1484,51 @@ function AddModal({onClose,onSave,onSaveCofrinho,cofrinhoData=[],defaultPessoa,d
   },[deQuem,mode,localJars]);
 
   // Botão "voltar" do celular fecha o modal em vez de sair da página
-  useBackButton(onClose,'add');
+  useBackButton(onClose);
+  const [saving,run]=useSaving(onClose);
+  const [erro,setErro]=useState('');
+  const valorNum=evalCalcExpr(valor);
 
   // Pending months for quitação
-  const allMs=data?[...new Set(data.map(r=>toMk(r.date)))].sort().filter(m=>m>='2025-01').reverse():[];
+  const allMs=data?[...new Set(data.map(r=>debtMk(r)))].sort().filter(m=>m>='2025-01').reverse():[];
   const pendingMonths=allMs.filter(m=>{
-    const rows=data.filter(r=>toMk(r.date)===m);
+    const rows=data.filter(r=>debtMk(r)===m);
     const d=calcDebt(rows);
     return Math.abs(d.net)>=0.01;
   });
   const [quitMonth,setQuitMonth]=useState(pendingMonths.length>0?pendingMonths[0]:'');
-  const quitDebt=quitMonth?calcDebt(data.filter(r=>toMk(r.date)===quitMonth)):debt;
+  const quitDebt=quitMonth?calcDebt(data.filter(r=>debtMk(r)===quitMonth)):debt;
 
   function save(){
     // Aceita expressão da calculadora ou número direto
-    const v=evalCalcExpr(valor);
+    const v=valorNum;
     if(!v||v<=0)return;
+    const submit=payload=>run(()=>onSave(payload));
+    if(!date)return setErro('Preencha a data.');
+    if(mode==='gasto'&&recorrenteGasto&&recursoMode==='ate'){
+      if(!recursoAteData)return setErro('Escolha até quando o gasto se repete.');
+      if(recursoAteData<date.slice(0,7))return setErro('O mês final é anterior à data do lançamento.');
+    }
+    if(mode==='gasto'&&parcelado&&!primeiroMes)return setErro('Escolha o mês da 1ª parcela.');
+    if(mode==='quitacao'&&Math.abs(quitDebt.net)<0.01)return setErro('Não há dívida para quitar.');
+    setErro('');
     if(mode==='cofrinho'){
-      const nome=(cofrinho||'').trim();
+      const opts=cofrinhoOptions(deQuem);
+      const nome=(opts.includes(cofrinho)?cofrinho:opts[0]||'').trim();
       if(!nome){return;}
       addCofrinhoName(nome);
-      onSaveCofrinho&&onSaveCofrinho({date,cofrinho:nome,tipo:'Depósito',valor:v,deQuem,desc:desc||`Depósito em ${nome}`,instituicao});
-      onClose();
+      run(()=>onSaveCofrinho({date,cofrinho:nome,tipo:'Depósito',valor:v,deQuem,desc:desc||`Depósito em ${nome}`,instituicao}));
       return;
     }
     if(mode==='quitacao'){
       const devedor=quitDebt.net>0?'Mozicho':'Lindito';
       const credor=quitDebt.net>0?'Lindito':'Mozicho';
       const monthLabel=quitMonth?mlabel(quitMonth):'';
-      onSave({date,desc:`Quitação${monthLabel?' — '+monthLabel:''} — ${devedor} → ${credor}`,valor:v,categoria:'Quitação',deQuem:devedor,quemPagou:devedor});
+      submit({date,desc:`Quitação${monthLabel?' — '+monthLabel:''} — ${devedor} → ${credor}`,valor:v,categoria:'Quitação',deQuem:devedor,quemPagou:devedor});
     } else if(mode==='receita'){
       if(!desc)return;
       if(recorrente){
-        const n=Math.max(1,parseInt(meses)||1);
+        const n=contar(meses);
         const[py,pm]=date.slice(0,7).split('-').map(Number);
         const dia=parseInt(date.slice(8,10))||1;
         const entries=[];
@@ -1415,9 +1539,9 @@ function AddModal({onClose,onSave,onSaveCofrinho,cofrinhoData=[],defaultPessoa,d
           const dateStr=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(useDia).padStart(2,'0')}`;
           entries.push({date:dateStr,desc:n>1?`${desc} (${i+1}/${n})`:desc,valor:v,categoria:'Receita',deQuem,quemPagou:deQuem==='Conjunto'?'Lindito':deQuem});
         }
-        onSave(entries);
+        submit(entries);
       } else {
-        onSave({date,desc,valor:v,categoria:'Receita',deQuem,quemPagou:deQuem==='Conjunto'?'Lindito':deQuem});
+        submit({date,desc,valor:v,categoria:'Receita',deQuem,quemPagou:deQuem==='Conjunto'?'Lindito':deQuem});
       }
     } else {
       if(!desc)return;
@@ -1439,11 +1563,11 @@ function AddModal({onClose,onSave,onSaveCofrinho,cofrinhoData=[],defaultPessoa,d
         const dia=parseInt(date.slice(8,10))||1;
         let n;
         if(recursoMode==='indefinido'){
-          n=Math.max(1,parseInt(recursoMeses)||3);
+          n=contar(recursoMeses);
         } else {
           // Calcula meses até a data final
           const [finalYear,finalMonth]=recursoAteData.split('-').map(Number);
-          n=Math.max(1,(finalYear-py)*12+(finalMonth-pm)+1);
+          n=contar((finalYear-py)*12+(finalMonth-pm)+1);
         }
         const entries=[];
         for(let i=0;i<n;i++){
@@ -1453,10 +1577,12 @@ function AddModal({onClose,onSave,onSaveCofrinho,cofrinhoData=[],defaultPessoa,d
           const dateStr=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(useDia).padStart(2,'0')}`;
           entries.push({date:dateStr,desc:`${desc} (${i+1}/${n})`,valor:v,categoria:cat,deQuem,quemPagou:pago,...pay,_recurrentId:recorrenteId,_recurrentNum:i+1,_recurrentTotal:n});
         }
-        onSave(entries.flatMap(splitEntry));
+        submit(entries.flatMap(splitEntry));
       } else if(parcelado){
-        const n=Math.max(1,parseInt(nParc)||1);
-        const valorParcela=valorTipo==='total'?+(v/n).toFixed(2):v;
+        const n=contar(nParc);
+        // Divide em centavos; a sobra vai para as primeiras parcelas e a soma bate com o total
+        const cents=Math.round(v*100),base=Math.floor(cents/n),sobra=cents-base*n;
+        const valorDaParcela=i=>valorTipo==='total'?(base+(i<sobra?1:0))/100:v;
         const [py,pm]=primeiroMes.split('-').map(Number);
         const dia=parseInt(date.slice(8,10))||1;
         const entries=[];
@@ -1465,14 +1591,13 @@ function AddModal({onClose,onSave,onSaveCofrinho,cofrinhoData=[],defaultPessoa,d
           const lastDay=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
           const useDia=Math.min(dia,lastDay);
           const dateStr=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(useDia).padStart(2,'0')}`;
-          entries.push({date:dateStr,desc:`${desc} (${i+1}/${n})`,valor:valorParcela,categoria:cat,deQuem,quemPagou:pago,...pay});
+          entries.push({date:dateStr,desc:`${desc} (${i+1}/${n})`,valor:valorDaParcela(i),categoria:cat,deQuem,quemPagou:pago,...pay});
         }
-        onSave(entries.flatMap(splitEntry));
+        submit(entries.flatMap(splitEntry));
       } else {
-        onSave(splitEntry({date,desc,valor:v,categoria:cat,deQuem,quemPagou:pago,...pay}));
+        submit(splitEntry({date,desc,valor:v,categoria:cat,deQuem,quemPagou:pago,...pay}));
       }
     }
-    onClose();
   }
 
   function addNovaCategoria(nome,emoji,cor){
@@ -1532,15 +1657,19 @@ function AddModal({onClose,onSave,onSaveCofrinho,cofrinhoData=[],defaultPessoa,d
         <div className="val-wrap" style={{paddingTop:mode==='quitacao'?4:0}}>
           <div className="val-label" style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
             <span>Valor</span>
-            <button onClick={()=>setShowCalc(c=>!c)} style={{padding:'2px 10px',borderRadius:10,background:showCalc?'var(--accent)':'var(--bg3)',color:showCalc?'#fff':'var(--accent)',fontSize:11,fontWeight:700,letterSpacing:'0.04em'}}>
+            <button onClick={()=>{
+              // Ao fechar a calculadora, o campo recebe o resultado da conta
+              setValor(showCalc?(valorNum>0?valorNum.toFixed(2):''):valor.replace('.',','));
+              setShowCalc(!showCalc);
+            }} style={{padding:'2px 10px',borderRadius:10,background:showCalc?'var(--accent)':'var(--bg3)',color:showCalc?'#fff':'var(--accent)',fontSize:11,fontWeight:700,letterSpacing:'0.04em'}}>
               {showCalc?'✓ Calculadora':'🧮 Calculadora'}
             </button>
           </div>
           {showCalc?(
             <>
-              <input ref={ref} className="val-input" type="text" inputMode="decimal" placeholder="Ex: 100-15*0,9" value={valor} onChange={e=>setValor(e.target.value)} style={{fontSize:30}}/>
+              <input ref={ref} className="val-input" type="text" inputMode="text" autoCapitalize="off" placeholder="Ex: 100-15*0,9" value={valor} onChange={e=>setValor(e.target.value)} style={{fontSize:30}}/>
               <div style={{fontSize:12,color:'var(--text2)',marginTop:6,display:'flex',justifyContent:'space-between',alignItems:'center'}}>
-                <span>= <strong style={{color:'var(--accent)',fontSize:16}}>{fmt(evalCalcExpr(valor))}</strong></span>
+                <span>= <strong style={{color:'var(--accent)',fontSize:16}}>{fmt(valorNum)}</strong></span>
                 <span style={{fontSize:10,color:'var(--text3)'}}>+ − × ÷ ( )</span>
               </div>
             </>
@@ -1647,7 +1776,7 @@ function AddModal({onClose,onSave,onSaveCofrinho,cofrinhoData=[],defaultPessoa,d
             {proporcional&&(()=>{
               const pctL=Math.max(0,Math.min(100,parseInt(pctLindito)||0));
               const pctM=100-pctL;
-              const total=evalCalcExpr(valor)||0;
+              const total=valorNum;
               return(
                 <div style={{marginTop:12,padding:14,background:'var(--bg3)',borderRadius:12,border:'1px solid var(--border)'}}>
                   <div className="fl" style={{marginBottom:8}}>% para o Lindito (o restante vai para a Mozicho)</div>
@@ -1730,7 +1859,7 @@ function AddModal({onClose,onSave,onSaveCofrinho,cofrinhoData=[],defaultPessoa,d
                 <div className="fl" style={{marginBottom:6}}>Quantos meses?</div>
                 <input className="fi" type="number" min="1" max="60" value={meses} onChange={e=>setMeses(e.target.value)} style={{padding:'10px 12px',fontSize:14}}/>
                 <div style={{marginTop:8,fontSize:12,color:'var(--text2)'}}>
-                  Vai criar <strong style={{color:'var(--conj)'}}>{Math.max(1,parseInt(meses)||1)}</strong> lançamentos, um por mês a partir de <strong>{mlabel(date.slice(0,7))}</strong>
+                  Vai criar <strong style={{color:'var(--conj)'}}>{contar(meses)}</strong> lançamentos, um por mês a partir de <strong>{mlabel(date.slice(0,7))}</strong>
                 </div>
               </div>
             )}
@@ -1739,7 +1868,7 @@ function AddModal({onClose,onSave,onSaveCofrinho,cofrinhoData=[],defaultPessoa,d
 
         {mode==='gasto'&&(
           <div className="field">
-            <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'12px 14px',background:recorrenteGasto?'var(--accent-bg)':'var(--bg3)',border:`1.5px solid ${recorrenteGasto?'var(--accent)':'var(--border)'}`,borderRadius:12,cursor:'pointer'}} onClick={()=>setRecorrenteGasto(p=>!p)}>
+            <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'12px 14px',background:recorrenteGasto?'var(--accent-bg)':'var(--bg3)',border:`1.5px solid ${recorrenteGasto?'var(--accent)':'var(--border)'}`,borderRadius:12,cursor:'pointer'}} onClick={()=>{setRecorrenteGasto(p=>!p);setParcelado(false);}}>
               <div>
                 <div style={{fontSize:13,fontWeight:700,color:recorrenteGasto?'var(--accent)':'var(--text)'}}>🔁 Gasto recorrente</div>
                 <div style={{fontSize:11,color:'var(--text2)',marginTop:2}}>{recorrenteGasto?'Vai criar lançamentos mensais':'Marque se será mensalidade, aluguel, streaming, etc.'}</div>
@@ -1764,7 +1893,7 @@ function AddModal({onClose,onSave,onSaveCofrinho,cofrinhoData=[],defaultPessoa,d
                     <div className="fl" style={{marginBottom:6}}>Quantos meses?</div>
                     <input className="fi" type="number" min="1" max="120" value={recursoMeses} onChange={e=>setRecursoMeses(e.target.value)} style={{padding:'10px 12px',fontSize:14}}/>
                     <div style={{marginTop:8,fontSize:12,color:'var(--text2)'}}>
-                      Será criado <strong style={{color:'var(--accent)'}}>{Math.max(1,parseInt(recursoMeses)||1)}</strong> lançamento{parseInt(recursoMeses)!==1?'s':''}, começando em <strong>{mlabel(date.slice(0,7))}</strong>. Você pode pausar ou cancelar depois.
+                      Será criado <strong style={{color:'var(--accent)'}}>{contar(recursoMeses)}</strong> lançamento{parseInt(recursoMeses)!==1?'s':''}, começando em <strong>{mlabel(date.slice(0,7))}</strong>. Você pode pausar ou cancelar depois.
                     </div>
                   </div>
                 ):(
@@ -1774,7 +1903,7 @@ function AddModal({onClose,onSave,onSaveCofrinho,cofrinhoData=[],defaultPessoa,d
                     {recursoAteData&&(()=>{
                       const [finalYear,finalMonth]=recursoAteData.split('-').map(Number);
                       const [startYear,startMonth]=date.slice(0,7).split('-').map(Number);
-                      const months=Math.max(1,(finalYear-startYear)*12+(finalMonth-startMonth)+1);
+                      const months=contar((finalYear-startYear)*12+(finalMonth-startMonth)+1);
                       return(
                         <div style={{marginTop:8,fontSize:12,color:'var(--text2)'}}>
                           Será criado <strong style={{color:'var(--accent)'}}>{months}</strong> lançamento{months!==1?'s':''}, de <strong>{mlabel(date.slice(0,7))}</strong> até <strong>{mlabel(recursoAteData)}</strong>
@@ -1792,7 +1921,7 @@ function AddModal({onClose,onSave,onSaveCofrinho,cofrinhoData=[],defaultPessoa,d
         )}
         {mode==='gasto'&&(
           <div className="field">
-            <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'12px 14px',background:parcelado?'var(--accent-bg)':'var(--bg3)',border:`1.5px solid ${parcelado?'var(--accent)':'var(--border)'}`,borderRadius:12,cursor:'pointer'}} onClick={()=>setParcelado(p=>!p)}>
+            <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'12px 14px',background:parcelado?'var(--accent-bg)':'var(--bg3)',border:`1.5px solid ${parcelado?'var(--accent)':'var(--border)'}`,borderRadius:12,cursor:'pointer'}} onClick={()=>{setParcelado(p=>!p);setRecorrenteGasto(false);}}>
               <div>
                 <div style={{fontSize:13,fontWeight:700,color:parcelado?'var(--accent)':'var(--text)'}}>💳 Compra parcelada</div>
                 <div style={{fontSize:11,color:'var(--text2)',marginTop:2}}>{parcelado?'Vai criar 1 lançamento por mês':'Marque para dividir em parcelas mensais'}</div>
@@ -1802,8 +1931,8 @@ function AddModal({onClose,onSave,onSaveCofrinho,cofrinhoData=[],defaultPessoa,d
               </div>
             </div>
             {parcelado&&(()=>{
-              const v=parseFloat(valor.replace(',','.'))||0;
-              const n=Math.max(1,parseInt(nParc)||1);
+              const v=valorNum;
+              const n=contar(nParc);
               const valorParcela=valorTipo==='total'?(v/n):v;
               const valorTotal=valorTipo==='total'?v:(v*n);
               return(
@@ -1845,10 +1974,11 @@ function AddModal({onClose,onSave,onSaveCofrinho,cofrinhoData=[],defaultPessoa,d
           </div>
         </div>
 
+        {erro&&<div style={{margin:'12px 20px 0',fontSize:13,color:'var(--red)',fontWeight:700,textAlign:'center'}}>{erro}</div>}
         <button className="btn" onClick={save}
-          disabled={!valor||((mode!=='quitacao'&&mode!=='cofrinho'&&!desc))}
+          disabled={saving||!(valorNum>0)||((mode!=='quitacao'&&mode!=='cofrinho'&&!desc.trim()))}
           style={{background:btnColors[mode]}}>
-          {mode==='gasto'?(parcelado?`Salvar ${Math.max(1,parseInt(nParc)||1)} parcelas`:'Salvar gasto'):mode==='receita'?(recorrente?`💰 Salvar ${Math.max(1,parseInt(meses)||1)} receitas`:'💰 Salvar receita'):mode==='cofrinho'?'🐷 Guardar no cofrinho':'✅ Registrar quitação'}
+          {saving?'Salvando...':mode==='gasto'?(recorrenteGasto?'Salvar gasto recorrente':parcelado?`Salvar ${contar(nParc)} parcelas`:'Salvar gasto'):mode==='receita'?(recorrente?`💰 Salvar ${contar(meses)} receitas`:'💰 Salvar receita'):mode==='cofrinho'?'🐷 Guardar no cofrinho':'✅ Registrar quitação'}
         </button>
       </div>
       {showAddCat&&<NovaCategoriaModal onClose={()=>setShowAddCat(false)} onSave={addNovaCategoria}/>}
@@ -1858,7 +1988,7 @@ function AddModal({onClose,onSave,onSaveCofrinho,cofrinhoData=[],defaultPessoa,d
 
 // ── Nova Categoria Modal ──────────────────────────────────────────────────────
 function NovaCategoriaModal({onClose,onSave}){
-  useBackButton(onClose,'nova-cat');
+  useBackButton(onClose);
   const [nome,setNome]=useState('');
   const [emoji,setEmoji]=useState('📌');
   const [cor,setCor]=useState(EXTRA_PALETTE[0]);
@@ -2102,7 +2232,8 @@ function cleanItemLabel(s){
   let x=String(s||'').trim();
   x=x.replace(/\(\s*\d+\s*\/\s*\d+\s*\)/g,' ');                 // (3/12)
   x=x.replace(/\b\d{1,2}\s*\/\s*\d{2,4}\b/g,' ');               // 12/25 ou 12/2025
-  x=x.replace(/\b(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-zç]*\.?\b/gi,' '); // mês (abrev/extenso)
+  // mês, abreviado ou por extenso (sem atingir palavras como "Marmita" ou "Outros")
+  x=x.replace(/(^|[^\p{L}])(?:jan(?:eiro)?|fev(?:ereiro)?|mar(?:ço|co)?|abr(?:il)?|maio?|jun(?:ho)?|jul(?:ho)?|ago(?:sto)?|set(?:embro)?|out(?:ubro)?|nov(?:embro)?|dez(?:embro)?)\.?(?=[^\p{L}]|$)/giu,'$1 ');
   x=x.replace(/\b\d{2,4}\b/g,' ');                              // anos/números soltos (25, 2025)
   x=x.replace(/[\/\-–—]+/g,' ');                                // separadores
   x=x.replace(/\s+/g,' ').trim();
@@ -2291,7 +2422,7 @@ function Home({data,pessoa,setPessoa,budgetData,setBudgetData,cofrinhoData=[],sy
   const rows=data.filter(r=>toMk(r.date)===selM);
   const monthBudget=budgetData[selM]||{budgets:{Lindito:0,Mozicho:0},extras:[],metas:{}};
   const baseBudget=pessoa==='Conjunto'?(monthBudget.budgets.Lindito+monthBudget.budgets.Mozicho):(monthBudget.budgets[pessoa]||0);
-  const extrasTotal=monthBudget.extras.filter(e=>pessoa==='Conjunto'||e.pessoa===pessoa||e.pessoa==='Conjunto').reduce((s,e)=>s+e.valor,0);
+  const extrasTotal=monthBudget.extras.filter(e=>pessoa==='Conjunto'||e.pessoa===pessoa||e.pessoa==='Conjunto').reduce((s,e)=>s+(e.pessoa==='Conjunto'&&pessoa!=='Conjunto'?e.valor/2:e.valor),0);
   // Receitas lançadas no mês via botão + → entram automaticamente no orçamento
   const receitasAuto=totalReceita(rows,pessoa);
   const totalIncome=baseBudget+extrasTotal+receitasAuto;
@@ -2318,7 +2449,7 @@ function Home({data,pessoa,setPessoa,budgetData,setBudgetData,cofrinhoData=[],sy
   const estimadoTotal=Object.values(metas).reduce((s,v)=>s+(Number(v)||0),0);
   const metaCats=Object.keys(metas).filter(c=>Number(metas[c])>0).sort((a,b)=>(Number(metas[b])||0)-(Number(metas[a])||0));
   const pColor=PERSON_COLOR[pessoa]||'var(--accent)';
-  const debt=calcDebt(data.filter(r=>toMk(r.date)===selM));
+  const debt=calcDebt(data.filter(r=>debtMk(r)===selM));
   const catRows=pessoa==='Lindito'?rows.filter(r=>r.deQuem==='Lindito'||r.deQuem==='Conjunto')
     :pessoa==='Mozicho'?rows.filter(r=>r.deQuem==='Mozicho'||r.deQuem==='Conjunto')
     :rows;
@@ -2332,16 +2463,17 @@ function Home({data,pessoa,setPessoa,budgetData,setBudgetData,cofrinhoData=[],sy
 
   function saveBudget(budgets,extras){
     // O orçamento é gravado somente no Google Sheets; não existe cópia financeira local.
-    if(typeof syncBudgetToSheets==='function') syncBudgetToSheets(selM,budgets,extras);
+    return syncBudgetToSheets(selM,budgets,extras);
   }
 
   return(
-    <div className="screen" style={{padding:'0 16px'}}>
+    <div className="screen" style={{paddingLeft:16,paddingRight:16}}>
       <div style={{padding:'calc(14px + var(--safe-t)) 0 10px',display:'flex',justifyContent:'space-between',alignItems:'center'}}>
         <div style={{fontSize:22,fontWeight:800}}>Início</div>
         <div style={{display:'flex',gap:8,alignItems:'center'}}>
           {syncStatus==='syncing'&&<div style={{fontSize:11,color:'var(--accent)',fontWeight:700}}>⟳ Sync...</div>}
           {syncStatus==='ok'&&<div style={{fontSize:11,color:'var(--green)',fontWeight:700}}>✓ Sync</div>}
+          {syncStatus==='error'&&<div style={{fontSize:11,color:'var(--red)',fontWeight:700}}>⚠️ Não atualizado</div>}
           {syncStatus==='offline'&&<div style={{fontSize:11,color:'var(--text3)',fontWeight:700}}>📵 Offline</div>}
           {onRefresh&&(
             <button onClick={onRefresh} disabled={syncStatus==='syncing'} style={{padding:'6px 12px',borderRadius:18,background:'var(--accent-bg)',border:'1.5px solid var(--accent)',color:'var(--accent)',fontSize:11,fontWeight:700,opacity:syncStatus==='syncing'?0.5:1}}>
@@ -2358,7 +2490,7 @@ function Home({data,pessoa,setPessoa,budgetData,setBudgetData,cofrinhoData=[],sy
       </div>
 
       <div style={{marginBottom:14}}>
-        <MonthSelect value={selM} onChange={setSelM} months={allMs.slice(0,24)} accentColor={pColor}/>
+        <MonthSelect value={selM} onChange={setSelM} months={[...new Set([...allMs,selM,currentMk()])].sort().reverse()} accentColor={pColor}/>
       </div>
 
       {/* Hero: Quanto posso gastar (remaining budget for month) */}
@@ -2368,9 +2500,10 @@ function Home({data,pessoa,setPessoa,budgetData,setBudgetData,cofrinhoData=[],sy
         const selY=parseInt(sel[0]),selMo=parseInt(sel[1]);
         const lastDay=new Date(selY,selMo,0).getDate();
         const isCurrent=(selY===now.getFullYear()&&selMo===(now.getMonth()+1));
+        const isFuture=selM>currentMk();
         const dayOfMonth=isCurrent?now.getDate():lastDay;
-        const daysLeft=Math.max(1,lastDay-dayOfMonth+1);
-        const perDay=Math.max(0,restante)/daysLeft;
+        const daysLeft=isCurrent?lastDay-dayOfMonth+1:isFuture?lastDay:0;
+        const perDay=daysLeft?Math.max(0,restante)/daysLeft:0;
         const burnRate=gasto/dayOfMonth;
         const projection=burnRate*lastDay;
         const onTrack=projection<=totalIncome;
@@ -2389,7 +2522,7 @@ function Home({data,pessoa,setPessoa,budgetData,setBudgetData,cofrinhoData=[],sy
               <div style={{padding:'10px 12px',background:'var(--bg2)',borderRadius:10,border:'1px solid var(--border)'}}>
                 <div style={{fontSize:10,fontWeight:700,color:'var(--text2)',textTransform:'uppercase',letterSpacing:'0.06em',marginBottom:3}}>Por dia</div>
                 <div style={{fontSize:16,fontWeight:800,color:'var(--text)'}}>{fmt(perDay)}</div>
-                <div style={{fontSize:10,color:'var(--text2)',marginTop:2}}>{daysLeft} {daysLeft===1?'dia restante':'dias restantes'}</div>
+                <div style={{fontSize:10,color:'var(--text2)',marginTop:2}}>{daysLeft?`${daysLeft} ${daysLeft===1?'dia restante':'dias restantes'}`:'mês encerrado'}</div>
               </div>
               <div style={{padding:'10px 12px',background:'var(--bg2)',borderRadius:10,border:'1px solid var(--border)'}}>
                 <div style={{fontSize:10,fontWeight:700,color:'var(--text2)',textTransform:'uppercase',letterSpacing:'0.06em',marginBottom:3}}>Ritmo atual</div>
@@ -2450,7 +2583,7 @@ function Home({data,pessoa,setPessoa,budgetData,setBudgetData,cofrinhoData=[],sy
             </>}
           </div>
         </div>
-        {totalIncome>0&&<div style={{marginTop:12}}><HBar value={gasto} max={totalIncome} color={over?'var(--red)':pColor}/>{over&&<div style={{fontSize:11,color:'var(--red)',fontWeight:700,marginTop:4}}>⚠️ Acima em {fmt(gasto-totalIncome)}</div>}</div>}
+        {totalIncome>0&&<div style={{marginTop:12}}><HBar value={gasto} max={totalIncome} color={over?'var(--red)':pColor}/>{over&&<div style={{fontSize:11,color:'var(--red)',fontWeight:700,marginTop:4}}>⚠️ Acima em {fmt(-restante)}</div>}</div>}
       </div>
 
       {/* Ações rápidas: adicionar receita (salva como lançamento "Receita" na planilha) e definir orçamento */}
@@ -2567,7 +2700,7 @@ function Home({data,pessoa,setPessoa,budgetData,setBudgetData,cofrinhoData=[],sy
               {prevGasto>0?(
                 <>
                   <div style={{fontSize:18,fontWeight:800,color:diff<=0?'var(--green)':'var(--red)'}}>
-                    {diff>=0?'+':''}{fmtK(Math.abs(diff))}
+                    {diff>=0?'+':'−'}{fmtK(Math.abs(diff))}
                   </div>
                   <div style={{fontSize:11,color:'var(--text2)',marginTop:2}}>{diff>=0?'↑':'↓'} {Math.abs(pct)}% {diff<=0?'a menos':'a mais'}</div>
                 </>
@@ -2632,7 +2765,7 @@ function Home({data,pessoa,setPessoa,budgetData,setBudgetData,cofrinhoData=[],sy
           </div>
           {/* Lista de gastos da categoria filtrada */}
           {catFilter&&(()=>{
-            const catItems=catRows.filter(r=>r.categoria===catFilter).sort((a,b)=>b.date>a.date?1:-1);
+            const catItems=catRows.filter(r=>r.categoria===catFilter).sort((a,b)=>b.date>a.date?1:b.date<a.date?-1:0);
             const catTot=catMap[catFilter]||0;
             return(
               <div style={{marginTop:14,paddingTop:14,borderTop:'1px dashed var(--border2)'}}>
@@ -2925,20 +3058,23 @@ function Home({data,pessoa,setPessoa,budgetData,setBudgetData,cofrinhoData=[],sy
       </div>
       <div style={{height:8}}></div>
       {showBudget&&<OrcamentoModal onClose={()=>setShowBudget(false)} budgets={monthBudget.budgets} extras={monthBudget.extras} onSave={saveBudget} monthKey={selM} hasSheetsSync={typeof syncBudgetToSheets==='function'}/>}
-      {showMetas&&<MetasModal onClose={()=>setShowMetas(false)} monthKey={selM} allMetas={Object.fromEntries(Object.entries(budgetData).map(([k,v])=>[k,(v&&v.metas)||{}]))} sugeridas={(budgetData[addMonths(selM,-1)]||{}).metas||{}} onSave={(m,months)=>{if(typeof saveMetasToSheets==='function')saveMetasToSheets(months,m);}}/>}
+      {showMetas&&<MetasModal onClose={()=>setShowMetas(false)} monthKey={selM} allMetas={Object.fromEntries(Object.entries(budgetData).map(([k,v])=>[k,(v&&v.metas)||{}]))} onSave={(m,months)=>saveMetasToSheets(months,m)}/>}
     </div>
   );
 }
 
 // ── Orçamento Modal ───────────────────────────────────────────────────────────
 function OrcamentoModal({onClose,budgets,extras,onSave,monthKey,hasSheetsSync}){
-  useBackButton(onClose,'orc');
+  useBackButton(onClose);
   const [lb,setLb]=useState(String(budgets.Lindito||0));
   const [mb,setMb]=useState(String(budgets.Mozicho||0));
   const [exs,setExs]=useState(extras||[]);
   const [ed,setEd]=useState('');const [ev,setEv]=useState('');const [ep,setEp]=useState('Lindito');
-  function addEx(){const v=parseFloat(ev.replace(',','.'));if(!v||!ed)return;setExs(e=>[...e,{desc:ed,valor:v,pessoa:ep,date:today()}]);setEd('');setEv('');}
-  function save(){onSave({Lindito:parseFloat(lb)||0,Mozicho:parseFloat(mb)||0},exs);onClose();}
+  const [saving,run]=useSaving(onClose);
+  // Extra preenchida mas ainda não adicionada à lista
+  function pendingEx(){const v=parseFloat(ev.replace(',','.'));return v&&ed.trim()?[{desc:ed.trim(),valor:v,pessoa:ep,date:today()}]:[];}
+  function addEx(){const novo=pendingEx();if(!novo.length)return;setExs(e=>[...e,...novo]);setEd('');setEv('');}
+  function save(){run(()=>onSave({Lindito:parseFloat(lb)||0,Mozicho:parseFloat(mb)||0},[...exs,...pendingEx()]));}
   return(
     <div className="modal-bg" onClick={e=>e.target===e.currentTarget&&onClose()}>
       <div className="modal">
@@ -2962,7 +3098,7 @@ function OrcamentoModal({onClose,budgets,extras,onSave,monthKey,hasSheetsSync}){
           </div>
           <button onClick={addEx} disabled={!ed||!ev} style={{marginTop:8,width:'100%',padding:'10px',background:'var(--bg3)',border:'1.5px dashed var(--border2)',borderRadius:12,fontSize:13,fontWeight:600,color:'var(--accent)'}}>+ Entrada extra</button>
         </div>
-        <button className="btn" onClick={save} style={{marginTop:16}}>Salvar orçamento 💾</button>
+        <button className="btn" onClick={save} disabled={saving} style={{marginTop:16}}>{saving?'Salvando...':'Salvar orçamento 💾'}</button>
         {hasSheetsSync&&(
           <div style={{textAlign:'center',fontSize:11,color:'var(--green)',fontWeight:600,padding:'6px 20px 0'}}>
             ✓ Será salvo na planilha Google Sheets
@@ -2981,14 +3117,14 @@ function OrcamentoModal({onClose,budgets,extras,onSave,monthKey,hasSheetsSync}){
 // ── Saldos Screen ─────────────────────────────────────────────────────────────
 function Saldos({data,onQuit,onRefresh,syncStatus}){
   const [selM,setSelM]=useState('all');
-  const allMs=[...new Set(data.map(r=>toMk(r.date)))].filter(m=>m&&/^\d{4}-\d{2}$/.test(m)&&m>='2025-01').sort();
-  const filteredRows=selM==='all'?data:data.filter(r=>toMk(r.date)===selM);
+  const allMs=[...new Set(data.map(r=>debtMk(r)))].filter(m=>m&&/^\d{4}-\d{2}$/.test(m)&&m>='2025-01').sort();
+  const filteredRows=selM==='all'?data:data.filter(r=>debtMk(r)===selM);
   const debt=calcDebt(filteredRows);
   const quites=Math.abs(debt.net)<0.01;
 
   let cumMoz=0,cumLin=0;
   const monthly=allMs.map(m=>{
-    const rows=data.filter(r=>toMk(r.date)===m);
+    const rows=data.filter(r=>debtMk(r)===m);
     let moz=0,lin=0;
     for(const r of rows){
       if(r.categoria==='Quitação'){if(r.quemPagou==='Mozicho')moz-=r.valor;else if(r.quemPagou==='Lindito')lin-=r.valor;continue;}
@@ -3003,7 +3139,7 @@ function Saldos({data,onQuit,onRefresh,syncStatus}){
   }).reverse();
 
   return(
-    <div className="screen" style={{padding:'0 16px'}}>
+    <div className="screen" style={{paddingLeft:16,paddingRight:16}}>
       <div style={{padding:'calc(14px + var(--safe-t)) 0 12px',display:'flex',justifyContent:'space-between',alignItems:'center',gap:8}}>
         <div style={{fontSize:22,fontWeight:800}}>Saldos</div>
         <div style={{display:'flex',gap:6}}>
@@ -3025,7 +3161,7 @@ function Saldos({data,onQuit,onRefresh,syncStatus}){
           allLabel="📊 Acumulado (todos)"
           accentColor={quites?'var(--green)':'var(--accent)'}
           statusFor={m=>{
-            const mDebt=calcDebt(data.filter(r=>toMk(r.date)===m));
+            const mDebt=calcDebt(data.filter(r=>debtMk(r)===m));
             return Math.abs(mDebt.net)<0.01?'quites':'pendente';
           }}
         />
@@ -3120,13 +3256,16 @@ function Historico({data,pessoa:defaultPessoa,onEdit,onRefresh,syncStatus}){
     else if(filterM)rows=rows.filter(r=>toMk(r.date)===filterM);
     if(filterCat!=='all')rows=rows.filter(r=>r.categoria===filterCat);
     if(q)rows=rows.filter(r=>r.desc.toLowerCase().includes(q.toLowerCase())||r.categoria.toLowerCase().includes(q.toLowerCase()));
-    return rows.sort((a,b)=>sortDir==='desc'?(b.date>a.date?1:-1):(a.date>b.date?1:-1));
+    // Na mesma data, segue a ordem da planilha
+    const asc=(a,b)=>a.date<b.date?-1:a.date>b.date?1:a._row-b._row;
+    return rows.sort((a,b)=>sortDir==='desc'?asc(b,a):asc(a,b));
   },[data,pessoa,filterM,filterM2,q,filterCat,sortDir]);
 
   const visible=filtered.slice(0,pageSize);
   const hasMore=filtered.length>pageSize;
 
-  const total=filtered.reduce((s,r)=>s+(r.deQuem==='Conjunto'&&pessoa!=='Conjunto'?r.valor/2:r.valor),0);
+  // Soma só gastos; receitas e quitações entram apenas quando são a categoria filtrada
+  const total=filtered.filter(r=>filterCat!=='all'||!NON_GASTO.has(r.categoria)).reduce((s,r)=>s+(r.deQuem==='Conjunto'&&pessoa!=='Conjunto'?r.valor/2:r.valor),0);
   const pColor=PERSON_COLOR[pessoa]||'var(--accent)';
   // Categorias em ordem alfabética
   const sortedCats=getAllCats().slice().sort((a,b)=>a.localeCompare(b,'pt-BR'));
@@ -3153,11 +3292,15 @@ function Historico({data,pessoa:defaultPessoa,onEdit,onRefresh,syncStatus}){
     if(!filterProduto)return null;
     const p=allProdutos.find(x=>x.desc.toLowerCase()===filterProduto.toLowerCase());
     if(!p)return null;
-    return{desc:p.desc,history:p.history.sort((a,b)=>new Date(a.date)-new Date(b.date))};
+    return{desc:p.desc,history:p.history.slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0)};
   },[filterProduto,allProdutos]);
 
+  // Variação de preço entre o primeiro e o último registro do produto
+  const priceDiff=selectedProd?selectedProd.history[selectedProd.history.length-1].valor-selectedProd.history[0].valor:0;
+  const priceDiffPct=selectedProd&&selectedProd.history[0].valor?(priceDiff/selectedProd.history[0].valor*100).toFixed(1):'0.0';
+
   return(
-    <div className="screen" style={{padding:'0 16px'}}>
+    <div className="screen" style={{paddingLeft:16,paddingRight:16}}>
       <div style={{padding:'calc(14px + var(--safe-t)) 0 10px',display:'flex',justifyContent:'space-between',alignItems:'center'}}>
         <div style={{fontSize:22,fontWeight:800}}>Histórico</div>
         <button onClick={onRefresh} disabled={syncStatus==='syncing'} style={{padding:'8px 12px',borderRadius:20,background:'var(--accent-bg)',border:'1.5px solid var(--accent)',color:'var(--accent)',fontSize:12,fontWeight:700,opacity:syncStatus==='syncing'?0.5:1}}>
@@ -3174,7 +3317,7 @@ function Historico({data,pessoa:defaultPessoa,onEdit,onRefresh,syncStatus}){
       <div style={{display:'flex',gap:8,marginBottom:10}}>
         <div style={{flex:1}}>
           <div style={{fontSize:10,fontWeight:700,color:'var(--text2)',textTransform:'uppercase',letterSpacing:'0.06em',marginBottom:3}}>De</div>
-          <MonthSelect value={filterM} onChange={v=>{setFilterM(v);if(!v)setFilterM2('');}} months={allMs} placeholder="Todos os meses"/>
+          <MonthSelect value={filterM} onChange={v=>{setFilterM(v);if(!v||(filterM2&&filterM2<v))setFilterM2('');}} months={allMs} placeholder="Todos os meses"/>
         </div>
         <div style={{flex:1}}>
           <div style={{fontSize:10,fontWeight:700,color:'var(--text2)',textTransform:'uppercase',letterSpacing:'0.06em',marginBottom:3}}>Até</div>
@@ -3249,18 +3392,15 @@ function Historico({data,pessoa:defaultPessoa,onEdit,onRefresh,syncStatus}){
               const graphHeight=160;
               const padding=20;
               const points=selectedProd.history.map((h,i)=>{
-                const x=padding+(i/(selectedProd.history.length-1))*(100-2*padding);
+                const x=padding+(i/(selectedProd.history.length-1))*(320-2*padding);
                 const normalized=(h.valor-minPrice)/range;
-                const y=graphHeight-(normalized*140);
+                const y=graphHeight-(normalized*(graphHeight-padding));
                 return{...h,x,y};
               });
               const svgPath=points.map((p,i)=>`${i===0?'M':'L'} ${p.x} ${p.y}`).join(' ');
-              const priceTrend=selectedProd.history[selectedProd.history.length-1].valor>selectedProd.history[0].valor?'📈 subiu':'📉 caiu';
-              const priceDiff=selectedProd.history[selectedProd.history.length-1].valor-selectedProd.history[0].valor;
-              const priceDiffPct=(priceDiff/selectedProd.history[0].valor*100).toFixed(1);
               return(
                 <div style={{position:'relative',width:'100%',height:'100%'}}>
-                  <svg style={{width:'100%',height:'100%',position:'absolute',top:0,left:0}}>
+                  <svg viewBox="0 0 320 180" preserveAspectRatio="none" style={{width:'100%',height:'100%',position:'absolute',top:0,left:0}}>
                     <defs>
                       <linearGradient id="grad" x1="0%" y1="0%" x2="0%" y2="100%">
                         <stop offset="0%" style={{stopColor:'var(--accent)',stopOpacity:0.3}}/>
@@ -3300,7 +3440,7 @@ function Historico({data,pessoa:defaultPessoa,onEdit,onRefresh,syncStatus}){
         <button onClick={()=>setSortDir(s=>s==='desc'?'asc':'desc')} style={{display:'flex',alignItems:'center',gap:4,padding:'5px 10px',borderRadius:14,background:'var(--bg3)',border:'1px solid var(--border)',fontSize:11,fontWeight:700,color:'var(--text2)'}}>
           {sortDir==='desc'?'↓ Recente → Antigo':'↑ Antigo → Recente'}
         </button>
-        <span style={{fontSize:14,fontWeight:800,color:pColor}}>{fmt(total)}</span>
+        <span style={{fontSize:14,fontWeight:800,color:pColor,textAlign:'right'}}>{filterCat==='all'&&<span style={{fontSize:10,fontWeight:600,color:'var(--text2)'}}>Gastos </span>}{fmt(total)}</span>
       </div>
       {visible.map((r,i)=>(
         <div key={r._row||`${r.date}-${i}`} onClick={()=>onEdit(r)} style={{display:'flex',alignItems:'center',gap:10,padding:'11px 0',borderBottom:'1px solid var(--border)',cursor:'pointer'}}>
@@ -3336,7 +3476,7 @@ function Historico({data,pessoa:defaultPessoa,onEdit,onRefresh,syncStatus}){
 
 // ── Gerenciar Categorias Modal ────────────────────────────────────────────────
 function CategoriasModal({onClose,onChange,data}){
-  useBackButton(onClose,'cat-mgr');
+  useBackButton(onClose);
   const [showNew,setShowNew]=useState(false);
   const [_,setTick]=useState(0);
   const force=()=>setTick(t=>t+1);
@@ -3421,8 +3561,9 @@ function CategoriasModal({onClose,onChange,data}){
 }
 
 // ── Modal de Estimativas (metas de gasto por categoria no mês) ─────────────────
-function MetasModal({onClose,monthKey,allMetas,onSave,sugeridas}){
-  useBackButton(onClose,'metas');
+function MetasModal({onClose,monthKey,allMetas,onSave}){
+  const [saving,run]=useSaving(onClose);
+  useBackButton(onClose);
   // allMetas: mapa { 'YYYY-MM': {categoria: valor} } com as metas já salvas
   const getMetasFor=(mk)=>(allMetas&&allMetas[mk])||{};
   const [mes,setMes]=useState(monthKey);
@@ -3432,9 +3573,10 @@ function MetasModal({onClose,monthKey,allMetas,onSave,sugeridas}){
   const buildVals=(mk)=>{
     const m=getMetasFor(mk);
     const temAlgum=Object.keys(m).length>0;
-    const fonte=temAlgum?m:(sugeridas||{});
+    const fonte=temAlgum?m:getMetasFor(addMonths(mk,-1)); // vazio: sugere as do mês anterior
     const o={};
-    for(const c of getCats()){
+    // Inclui categorias criadas em outro aparelho, para não apagar as metas delas ao salvar
+    for(const c of new Set([...getCats(),...Object.keys(fonte)])){
       const v=fonte[c];
       o[c]=(v!=null&&v!=='')?String(v):'';
     }
@@ -3444,13 +3586,14 @@ function MetasModal({onClose,monthKey,allMetas,onSave,sugeridas}){
   // Ao trocar o mês, recarrega os valores daquele mês
   useEffect(()=>{setVals(buildVals(mes));},[mes]);
 
-  const cats=getCats().slice().sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  const cats=Object.keys(vals).sort((a,b)=>a.localeCompare(b,'pt-BR'));
   const total=Object.values(vals).reduce((s,v)=>s+(parseFloat(String(v).replace(',','.'))||0),0);
   function set(c,v){setVals(o=>({...o,[c]:v}));}
 
   // Lista de meses para escolher: de 3 meses atrás até 12 meses à frente
   const monthOpts=[];
   for(let i=-3;i<=12;i++)monthOpts.push(addMonths(currentMk(),i));
+  if(!monthOpts.includes(mes)){monthOpts.push(mes);monthOpts.sort();}
 
   function salvar(){
     const out={};
@@ -3460,11 +3603,10 @@ function MetasModal({onClose,monthKey,allMetas,onSave,sugeridas}){
     }
     let targets=[mes];
     if(replicar){
-      const n=Math.max(1,parseInt(nRepl)||1);
+      const n=Math.min(24,Math.max(1,parseInt(nRepl)||1));
       for(let i=1;i<=n;i++)targets.push(addMonths(mes,i));
     }
-    onSave(out,targets);
-    onClose();
+    run(()=>onSave(out,targets));
   }
 
   return(
@@ -3516,12 +3658,12 @@ function MetasModal({onClose,monthKey,allMetas,onSave,sugeridas}){
               <div className="fl" style={{marginBottom:6}}>Quantos meses à frente?</div>
               <input className="fi" type="number" min="1" max="24" value={nRepl} onChange={e=>setNRepl(e.target.value)} style={{padding:'10px 12px',fontSize:14}}/>
               <div style={{marginTop:8,fontSize:12,color:'var(--text2)'}}>
-                Salva de <strong style={{color:'var(--accent)'}}>{mlabel(mes)}</strong> até <strong style={{color:'var(--accent)'}}>{mlabel(addMonths(mes,Math.max(1,parseInt(nRepl)||1)))}</strong> ({Math.max(1,parseInt(nRepl)||1)+1} meses).
+                Salva de <strong style={{color:'var(--accent)'}}>{mlabel(mes)}</strong> até <strong style={{color:'var(--accent)'}}>{mlabel(addMonths(mes,Math.min(24,Math.max(1,parseInt(nRepl)||1))))}</strong> ({Math.min(24,Math.max(1,parseInt(nRepl)||1))+1} meses).
               </div>
             </div>
           )}
         </div>
-        <button className="btn" onClick={salvar}>Salvar estimativas</button>
+        <button className="btn" onClick={salvar} disabled={saving}>{saving?'Salvando...':'Salvar estimativas'}</button>
       </div>
     </div>
   );
@@ -3529,11 +3671,12 @@ function MetasModal({onClose,monthKey,allMetas,onSave,sugeridas}){
 
 // ── Modal de Retirada de Cofrinho ──────────────────────────────────────────────
 function RetiradaModal({onClose,cofrinho,saldo,defaultBank,onConfirm}){
-  useBackButton(onClose,'retirada');
+  useBackButton(onClose);
   const [valor,setValor]=useState('');
   const [desc,setDesc]=useState('');
   const [inst,setInst]=useState(defaultBank||'');
   const [bankVer,setBankVer]=useState(0);
+  const [saving,run]=useSaving(onClose);
   const v=parseFloat(String(valor).replace(',','.'))||0;
   return(
     <div className="modal-bg" onClick={e=>e.target===e.currentTarget&&onClose()}>
@@ -3564,8 +3707,9 @@ function RetiradaModal({onClose,cofrinho,saldo,defaultBank,onConfirm}){
         <div style={{margin:'4px 20px 0',padding:'10px 12px',background:'var(--conj-bg)',borderRadius:10,fontSize:12,color:'var(--text2)',lineHeight:1.5}}>
           💡 Ao retirar, esse valor volta para o seu “disponível para gastar” do mês atual.
         </div>
-        <button className="btn" onClick={()=>{if(v>0){onConfirm(v,desc,inst);onClose();}}} disabled={v<=0} style={{background:'var(--amber)'}}>
-          Confirmar retirada
+        {v>saldo+0.004&&<div style={{margin:'12px 20px 0',fontSize:13,color:'var(--red)',fontWeight:700,textAlign:'center'}}>O valor é maior que o saldo do cofrinho.</div>}
+        <button className="btn" onClick={()=>run(()=>onConfirm(v,desc,inst))} disabled={saving||v<=0||v>saldo+0.004} style={{background:'var(--amber)'}}>
+          {saving?'Salvando...':'Confirmar retirada'}
         </button>
       </div>
     </div>
@@ -3614,7 +3758,7 @@ function Cofrinhos({cofrinhoData,onWithdraw,onDeposit,onRefresh,syncStatus}){
   }
 
   return(
-    <div className="screen" style={{padding:'0 16px'}}>
+    <div className="screen" style={{paddingLeft:16,paddingRight:16}}>
       <div style={{padding:'calc(14px + var(--safe-t)) 0 10px',display:'flex',justifyContent:'space-between',alignItems:'center'}}>
         <div style={{fontSize:22,fontWeight:800}}>🐷 Cofrinhos</div>
         <div style={{display:'flex',gap:8,alignItems:'center'}}>
@@ -3669,7 +3813,7 @@ function Cofrinhos({cofrinhoData,onWithdraw,onDeposit,onRefresh,syncStatus}){
         return(
         <div key={j.nome} className="card" style={{marginBottom:10,padding:'14px'}}>
           <div style={{display:'flex',alignItems:'center',gap:12}}>
-            <div style={{width:42,height:42,borderRadius:12,background:'var(--amber)'+'22',display:'flex',alignItems:'center',justifyContent:'center',fontSize:20,flexShrink:0}}>🐷</div>
+            <div style={{width:42,height:42,borderRadius:12,background:'#d9770622',display:'flex',alignItems:'center',justifyContent:'center',fontSize:20,flexShrink:0}}>🐷</div>
             <div style={{flex:1,minWidth:0}}>
               <div style={{fontSize:15,fontWeight:800,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{j.nome}</div>
               <div style={{fontSize:11,color:'var(--text2)',marginTop:1}}>guardado {fmtK(j.dep)} · retirado {fmtK(j.ret)}</div>
@@ -3694,7 +3838,7 @@ function Cofrinhos({cofrinhoData,onWithdraw,onDeposit,onRefresh,syncStatus}){
           {openJar===j.nome&&(
             <div style={{marginTop:10,paddingTop:10,borderTop:'1px dashed var(--border2)'}}>
               {j.txs.length===0&&<div style={{fontSize:12,color:'var(--text3)',textAlign:'center',padding:'8px 0'}}>Sem movimentações ainda</div>}
-              {[...j.txs].sort((a,b)=>b.date>a.date?1:-1).map((t,i)=>(
+              {[...j.txs].sort((a,b)=>b.date>a.date?1:b.date<a.date?-1:0).map((t,i)=>(
                 <div key={i} style={{display:'flex',alignItems:'center',gap:8,padding:'6px 0',borderBottom:i<j.txs.length-1?'1px solid var(--border)':'none'}}>
                   <span style={{fontSize:14}}>{t.tipo==='Retirada'?'⬆️':'⬇️'}</span>
                   <div style={{flex:1,minWidth:0}}>
@@ -3754,82 +3898,78 @@ function App(){
 
   const clientId=localStorage.getItem('g_client_id');
   const sheetId=localStorage.getItem('g_sheet_id');
-  const {token,loading,signIn,signOut,tokenExpired}=useGoogleAuth(clientId);
+  const {token,loading,signIn,signOut,expire,tokenExpired}=useGoogleAuth(clientId);
 
   const db=useMemo(()=>token&&sheetId?new SheetsDB(sheetId,token):null,[token,sheetId]);
 
   // Os lançamentos são obtidos exclusivamente pela Google Sheets API após autenticação.
 
-  // Sync from Sheets: única fonte dos lançamentos financeiros.
-  const syncFromSheets=useCallback(async()=>{
-    if(!db)return;
-    setSyncStatus('syncing');
-    try{
-      const sheetRows=await db.getAll();
-      setData(sheetRows);
-      setSyncStatus('ok');
-    }catch(e){
-      console.error(e);
-      setData([]);
-      setSyncStatus('error');
-      showToast('Erro ao carregar dados da planilha. Verifique o acesso Google.','err');
-    }
-  },[db]);
+  const [ignoredRows,setIgnoredRows]=useState([]); // linhas incompletas, fora dos totais
+  const dbRef=useRef(null);dbRef.current=db;
+  const readSeq=useRef(0),appliedSeq=useRef(0);
+  const lastSync=useRef(0),syncFailed=useRef(false),saving=useRef(false),toastTimer=useRef(null);
 
-  // Sync budgets from Sheets
-  const syncBudgetsFromSheets=useCallback(async()=>{
-    if(!db)return;
-    try{
-      const sheetBudgets=await db.getBudgets();
-      if(Object.keys(sheetBudgets).length>0){
-        setBudgetData(sheetBudgets);
-      }
-    }catch(e){
-      console.warn('Erro ao carregar orçamentos:',e);
-    }
+  // Lançamentos: a planilha é a única fonte. Uma leitura antiga que chega atrasada
+  // é descartada, para não esconder o que acabou de ser salvo.
+  const loadRows=useCallback(async()=>{
+    const seq=++readSeq.current;
+    const rows=await db.getAll();
+    if(dbRef.current!==db||seq<appliedSeq.current)return;
+    appliedSeq.current=seq;
+    addCatsFromRows(rows);
+    setIgnoredRows(db.ignoredRows);
+    setData(rows);
   },[db]);
-
-  // Sync cofrinhos from Sheets
-  const syncCofrinhosFromSheets=useCallback(async()=>{
-    if(!db)return;
-    try{
-      const txs=await db.getCofrinhos();
-      setCofrinhoData(txs);
-    }catch(e){
-      console.warn('Erro ao carregar cofrinhos:',e);
-    }
+  const loadBudgets=useCallback(async()=>{
+    const b=await db.getBudgets();
+    if(dbRef.current===db)setBudgetData(b);
+  },[db]);
+  const loadCofrinhos=useCallback(async()=>{
+    const c=await db.getCofrinhos();
+    if(dbRef.current===db)setCofrinhoData(c);
   },[db]);
 
   // Sincroniza TUDO (lançamentos + orçamentos/estimativas + cofrinhos) de uma vez.
-  // Garante que algo salvo em outro aparelho (ex: iPhone) apareça aqui (ex: Android).
-  const syncAll=useCallback(async()=>{
-    if(!db)return;
-    await Promise.all([syncFromSheets(),syncBudgetsFromSheets(),syncCofrinhosFromSheets()]);
-  },[db,syncFromSheets,syncBudgetsFromSheets,syncCofrinhosFromSheets]);
+  // Se a leitura falhar, os dados que já estavam na tela são mantidos.
+  // auto=true: chamada automática, que evita leituras repetidas e avisos seguidos.
+  const syncAll=useCallback(async(auto=false)=>{
+    if(!db||(auto&&(saving.current||Date.now()-lastSync.current<3000)))return;
+    lastSync.current=Date.now();
+    setSyncStatus('syncing');
+    const results=await Promise.allSettled([loadRows(),loadBudgets(),loadCofrinhos()]);
+    if(dbRef.current!==db)return;
+    const falha=results.find(r=>r.status==='rejected')?.reason;
+    if(!falha){
+      syncFailed.current=false;
+      setSyncStatus('ok');
+      return;
+    }
+    console.error(falha);
+    setSyncStatus('error');
+    if(falha.status===401){expire();return;}
+    if(!auto||!syncFailed.current)showToast(falha.status===403||falha.status===404?'Sem acesso à planilha. Verifique a conta Google e o ID da planilha.':'Não foi possível atualizar os dados agora.','err');
+    syncFailed.current=true;
+  },[db,loadRows,loadBudgets,loadCofrinhos]);
 
-  useEffect(()=>{if(db){syncFromSheets();syncBudgetsFromSheets();syncCofrinhosFromSheets();}},[db]);
+  // Outra planilha: descarta o que era da anterior
+  useEffect(()=>()=>{setData([]);setBudgetData({});setCofrinhoData([]);setIgnoredRows([]);},[sheetId]);
 
-  // Ao trocar de aba, recarrega tudo da planilha (pega mudanças feitas em outro aparelho)
-  useEffect(()=>{if(db)syncAll();},[tab,db,syncAll]);
+  // Ao entrar e ao trocar de aba, recarrega tudo (pega mudanças feitas em outro aparelho)
+  useEffect(()=>{if(db)syncAll(true);},[tab,db,syncAll]);
 
-  // Auto-sync: poll every 30s + when tab regains focus, so changes added directly
-  // in the spreadsheet (or by the other person on another device) show up automatically.
+  // Auto-sync: a cada 30s e ao voltar para o app
   useEffect(()=>{
     if(!db)return;
-    const run=()=>{syncFromSheets();syncBudgetsFromSheets();syncCofrinhosFromSheets();};
-    const id=setInterval(()=>{
-      if(document.visibilityState==='visible'){run();}
-    },30*1000);
-    function onVis(){if(document.visibilityState==='visible'){run();}}
-    function onFocus(){run();}
-    document.addEventListener('visibilitychange',onVis);
-    window.addEventListener('focus',onFocus);
+    const run=()=>{if(document.visibilityState==='visible')syncAll(true);};
+    const id=setInterval(run,30*1000);
+    document.addEventListener('visibilitychange',run);
+    window.addEventListener('focus',run);
     return()=>{
       clearInterval(id);
-      document.removeEventListener('visibilitychange',onVis);
-      window.removeEventListener('focus',onFocus);
+      document.removeEventListener('visibilitychange',run);
+      window.removeEventListener('focus',run);
     };
-  },[db,syncFromSheets,syncBudgetsFromSheets,syncCofrinhosFromSheets]);
+  },[db,syncAll]);
   useEffect(()=>{document.documentElement.setAttribute('data-theme',theme);localStorage.setItem('gastos_theme',theme);},[theme]);
   useEffect(()=>{localStorage.setItem('gastos_pessoa',pessoa);},[pessoa]);
   // Segurança: desabilita versões offline antigas e limpa caches deste site.
@@ -3847,134 +3987,100 @@ function App(){
     }
   },[]);
 
-  function showToast(msg,type='ok'){setToast({msg,type});setTimeout(()=>setToast(null),2500);}
+  function showToast(msg,type='ok'){
+    clearTimeout(toastTimer.current);
+    setToast({msg,type,id:Date.now()});
+    toastTimer.current=setTimeout(()=>setToast(null),type==='err'?5000:2500);
+  }
 
-  async function handleSave(entry){
+  // Grava na planilha e relê os dados. Devolve true quando o modal já pode fechar.
+  async function saveToSheets(action,reload,okMsg,errMsg){
     if(!db){
-      showToast('Faça login no Google para salvar lançamentos.','err');
-      return;
+      showToast('Sua sessão expirou. Entre com o Google e toque em salvar de novo.','err');
+      signIn();
+      return false;
     }
+    if(saving.current)return false;
+    saving.current=true;
     setSyncStatus('syncing');
-    const entries=Array.isArray(entry)?entry:[entry];
-    let okCount=0;
     try{
-      for(const item of entries){
-        await db.append(item);
-        okCount++;
-      }
-      // Força re-leitura da planilha para garantir que o novo lançamento aparece
-      const sheetRows=await db.getAll();
-      setData([...sheetRows]); // spread garante nova referência e re-render
-      setSyncStatus('ok');
-      showToast(entries.length>1?`💳 ${okCount} lançamentos salvos na planilha!`:'💾 Salvo no Google Sheets!');
-    }catch(e){
-      // Mesmo com erro no append, tenta recarregar o que já está na planilha
       try{
-        const sheetRows=await db.getAll();
-        setData([...sheetRows]);
-        setSyncStatus('ok');
-      }catch{
+        await action();
+      }catch(e){
+        console.error(e);
         setSyncStatus('error');
+        if(e.status===401){
+          expire();
+          showToast('Sua sessão expirou. Entre com o Google e toque em salvar de novo.','err');
+          return false;
+        }
+        if(e.conflict){
+          showToast('Este lançamento foi alterado ou excluído em outro aparelho. Nada foi gravado. Confira a lista atualizada.','err');
+          await reload().then(()=>setSyncStatus('ok'),()=>{});
+          return true;
+        }
+        showToast(e.status?errMsg:'A planilha não respondeu. Confira a internet e veja se o registro aparece antes de tentar de novo.','err');
+        reload().then(()=>setSyncStatus('ok'),()=>{});
+        return false;
       }
-      showToast(okCount>0?`${okCount} salvo(s); ocorreu erro nos demais. Revise a planilha.`:'Não foi possível salvar na planilha.','err');
+      try{
+        await reload();
+        setSyncStatus('ok');
+        showToast(okMsg);
+      }catch(e){
+        console.error(e);
+        setSyncStatus('error');
+        showToast('Salvo na planilha! A tela será atualizada quando a conexão voltar.','info');
+      }
+      return true;
+    }finally{
+      saving.current=false;
     }
   }
 
-  async function handleEdit(entry,updated){
-    if(!db||!entry._row){
-      showToast('Faça login novamente para editar.','err');
-      setEditEntry(null);
-      return;
-    }
-    setSyncStatus('syncing');
-    try{
-      await db.update(entry._row,updated);
-      const sheetRows=await db.getAll();
-      setData([...sheetRows]);
-      setSyncStatus('ok');
-      showToast('✓ Atualizado na planilha!');
-    }catch(e){
-      showToast('Erro ao atualizar na planilha.','err');
-      setSyncStatus('error');
-    }
-    setEditEntry(null);
+  function handleSave(entry){
+    const entries=Array.isArray(entry)?entry:[entry];
+    return saveToSheets(()=>db.append(entries),loadRows,
+      entries.length>1?`💳 ${entries.length} lançamentos salvos na planilha!`:'💾 Salvo no Google Sheets!',
+      'Não foi possível salvar na planilha. Nada foi gravado.');
+  }
+
+  function handleEdit(entry,updated){
+    return saveToSheets(()=>db.update(entry,updated),loadRows,'✓ Atualizado na planilha!','Erro ao atualizar na planilha.');
   }
 
   async function handleDelete(entry){
-    if(!window.confirm('Excluir este lançamento?'))return;
-    if(!db||!entry._row){
-      showToast('Faça login novamente para excluir.','err');
-      setEditEntry(null);
-      return;
-    }
-    setSyncStatus('syncing');
-    try{
-      await db.delete(entry._row);
-      const sheetRows=await db.getAll();
-      setData([...sheetRows]);
-      setSyncStatus('ok');
-      showToast('🗑️ Excluído da planilha!');
-    }catch(e){
-      showToast('Erro ao excluir na planilha.','err');
-      setSyncStatus('error');
-    }
-    setEditEntry(null);
+    if(!window.confirm('Excluir este lançamento?'))return false;
+    return saveToSheets(()=>db.delete(entry),loadRows,'🗑️ Excluído da planilha!','Erro ao excluir na planilha.');
   }
 
-  async function syncBudgetToSheets(monthKey,budgets,extras){
-    if(!db){
-      showToast('Faça login no Google para salvar orçamentos.','err');
-      return;
-    }
-    setSyncStatus('syncing');
-    try{
-      await db.saveBudget(monthKey,budgets,extras);
-      await syncBudgetsFromSheets();
-      setSyncStatus('ok');
-      showToast('💾 Orçamento salvo na planilha!');
-    }catch(e){
-      setSyncStatus('error');
-      showToast('Erro ao salvar orçamento na planilha.','err');
-    }
+  function syncBudgetToSheets(monthKey,budgets,extras){
+    return saveToSheets(()=>db.saveBudget(monthKey,budgets,extras),loadBudgets,'💾 Orçamento salvo na planilha!','Erro ao salvar orçamento na planilha.');
   }
 
   // Salva as estimativas (metas) de gasto por categoria em um ou vários meses
-  async function saveMetasToSheets(months,metas){
-    if(!db){showToast('Faça login no Google para salvar.','err');return;}
+  function saveMetasToSheets(months,metas){
     const list=Array.isArray(months)?months:[months];
-    setSyncStatus('syncing');
-    try{
-      for(const mk of list){
-        await db.saveMetas(mk,metas);
-      }
-      await syncBudgetsFromSheets();
-      setSyncStatus('ok');
-      showToast(list.length>1?`🎯 Estimativas salvas em ${list.length} meses!`:'🎯 Estimativas salvas na planilha!');
-    }catch(e){
-      setSyncStatus('error');
-      showToast('Erro ao salvar estimativas.','err');
-    }
+    return saveToSheets(()=>db.saveMetas(list,metas),loadBudgets,
+      list.length>1?`🎯 Estimativas salvas em ${list.length} meses!`:'🎯 Estimativas salvas na planilha!','Erro ao salvar estimativas.');
   }
 
   // Depósito ou retirada de cofrinho
-  async function handleCofrinho(tx){
-    if(!db){showToast('Faça login no Google para salvar.','err');return;}
-    setSyncStatus('syncing');
-    try{
-      await db.appendCofrinho(tx);
-      await syncCofrinhosFromSheets();
-      setSyncStatus('ok');
-      showToast(tx.tipo==='Retirada'?'🐷 Retirada registrada!':'🐷 Guardado no cofrinho!');
-    }catch(e){
-      setSyncStatus('error');
-      showToast('Erro ao salvar no cofrinho.','err');
-    }
+  function handleCofrinho(tx){
+    return saveToSheets(()=>db.appendCofrinho(tx),loadCofrinhos,
+      tx.tipo==='Retirada'?'🐷 Retirada registrada!':'🐷 Guardado no cofrinho!','Erro ao salvar no cofrinho.');
+  }
+
+  function handleSignOut(){
+    signOut();
+    setData([]);setBudgetData({});setCofrinhoData([]);setIgnoredRows([]);
   }
 
   const debtTotal=calcDebt(data);
 
   if(!setupDone)return(<SetupScreen onDone={()=>setSetupDone(true)}/>);
-  if(!token)return(<AuthGate onSignIn={signIn} clientId={clientId} onReconfigure={()=>setSetupDone(false)} loading={loading}/>);
+  // Com um formulário aberto, a tela continua para não perder o que foi digitado
+  if(!token&&modalStack.length===0)return(<AuthGate onSignIn={signIn} clientId={clientId} onReconfigure={()=>setSetupDone(false)} loading={loading}/>);
 
   const tabs=[
     {id:'home',icon:'🏠',label:'Início'},
@@ -3986,12 +4092,12 @@ function App(){
 
   return(
     <>
-      {tab==='home'&&<Home data={data} pessoa={pessoa} setPessoa={setPessoa} budgetData={budgetData} setBudgetData={setBudgetData} cofrinhoData={cofrinhoData} syncStatus={syncStatus} syncBudgetToSheets={syncBudgetToSheets} saveMetasToSheets={saveMetasToSheets} onRefresh={syncAll} onAddReceita={()=>{setAddMode('receita');setShowAdd(true);}}/>}
-      {tab==='saldos'&&<Saldos data={data} onQuit={(m)=>{setQuitPreMonth(m||null);setShowQuit(true);}} onRefresh={syncAll} syncStatus={syncStatus}/>}
-      {tab==='cofrinhos'&&<Cofrinhos cofrinhoData={cofrinhoData} onWithdraw={handleCofrinho} onDeposit={()=>{setAddMode('cofrinho');setShowAdd(true);}} onRefresh={syncAll} syncStatus={syncStatus}/>}
-      {tab==='historico'&&<Historico data={data} pessoa={pessoa} onEdit={setEditEntry} onRefresh={syncAll} syncStatus={syncStatus}/>}
+      {tab==='home'&&<Home data={data} pessoa={pessoa} setPessoa={setPessoa} budgetData={budgetData} setBudgetData={setBudgetData} cofrinhoData={cofrinhoData} syncStatus={syncStatus} syncBudgetToSheets={syncBudgetToSheets} saveMetasToSheets={saveMetasToSheets} onRefresh={()=>syncAll()} onAddReceita={()=>{setAddMode('receita');setShowAdd(true);}}/>}
+      {tab==='saldos'&&<Saldos data={data} onQuit={(m)=>{setQuitPreMonth(m||null);setShowQuit(true);}} onRefresh={()=>syncAll()} syncStatus={syncStatus}/>}
+      {tab==='cofrinhos'&&<Cofrinhos cofrinhoData={cofrinhoData} onWithdraw={handleCofrinho} onDeposit={()=>{setAddMode('cofrinho');setShowAdd(true);}} onRefresh={()=>syncAll()} syncStatus={syncStatus}/>}
+      {tab==='historico'&&<Historico data={data} pessoa={pessoa} onEdit={setEditEntry} onRefresh={()=>syncAll()} syncStatus={syncStatus}/>}
       {tab==='config'&&(
-        <div className="screen" style={{padding:'0 16px'}}>
+        <div className="screen" style={{paddingLeft:16,paddingRight:16}}>
           <div style={{padding:'calc(14px + var(--safe-t)) 0 20px'}}><div style={{fontSize:22,fontWeight:800}}>Configurações</div></div>
           <div className="card" style={{marginBottom:12}}>
             <ST>Google Sheets</ST>
@@ -4008,8 +4114,8 @@ function App(){
                   📊 Abrir planilha original
                 </a>
                 <div style={{display:'flex',gap:8}}>
-                  <button onClick={syncFromSheets} style={{flex:1,padding:'10px',borderRadius:12,background:'var(--accent)',color:'#fff',fontSize:13,fontWeight:700}}>⟳ Sincronizar</button>
-                  <button onClick={signOut} style={{flex:1,padding:'10px',borderRadius:12,background:'var(--bg3)',color:'var(--text2)',fontSize:13,fontWeight:600}}>Desconectar</button>
+                  <button onClick={()=>syncAll()} style={{flex:1,padding:'10px',borderRadius:12,background:'var(--accent)',color:'#fff',fontSize:13,fontWeight:700}}>⟳ Sincronizar</button>
+                  <button onClick={handleSignOut} style={{flex:1,padding:'10px',borderRadius:12,background:'var(--bg3)',color:'var(--text2)',fontSize:13,fontWeight:600}}>Desconectar</button>
                 </div>
               </div>
             ):(
@@ -4078,7 +4184,12 @@ function App(){
             <ST>Dados</ST>
             <div style={{fontSize:13,color:'var(--text2)',lineHeight:2,wordBreak:'break-word',overflowWrap:'anywhere'}}>
               <div>📊 {data.length} lançamentos carregados da planilha</div>
-              <div>🔄 Sync: <span style={{color:syncStatus==='ok'?'var(--green)':syncStatus==='syncing'?'var(--accent)':'var(--text3)',fontWeight:700}}>{syncStatus==='ok'?'OK':syncStatus==='syncing'?'Sincronizando...':'Não conectado'}</span></div>
+              {ignoredRows.length>0&&(
+                <div style={{margin:'6px 0',padding:'10px 12px',background:'var(--moz-bg)',borderRadius:10,fontSize:12,color:'var(--moz)',lineHeight:1.5}}>
+                  <strong>⚠️ {ignoredRows.length} linha(s) incompleta(s) fora dos totais.</strong> Falta a descrição ou o valor. Na planilha: linha {ignoredRows.slice(0,10).join(', ')}{ignoredRows.length>10?` e mais ${ignoredRows.length-10}`:''}.
+                </div>
+              )}
+              <div>🔄 Sync: <span style={{color:syncStatus==='ok'?'var(--green)':syncStatus==='syncing'?'var(--accent)':'var(--text3)',fontWeight:700}}>{syncStatus==='ok'?'OK':syncStatus==='syncing'?'Sincronizando...':syncStatus==='error'?'Falhou na última tentativa':'Não conectado'}</span></div>
               <div>📄 Planilha conectada: <span style={{fontFamily:'monospace',fontSize:11,color:'var(--text)',userSelect:'all'}}>{(localStorage.getItem('g_sheet_id')||'—')}</span></div>
               <div style={{fontSize:11,color:'var(--text3)',lineHeight:1.5,marginTop:2}}>Para os dois aparelhos verem os mesmos dados, este ID precisa ser idêntico no celular da Mozicho e no do Lindito (mesma planilha do Google).</div>
               {(()=>{
@@ -4121,7 +4232,7 @@ function App(){
       )}
 
       {/* Token expiry banner — only show on real expiration, not 'expires tomorrow' nags */}
-      {token&&tokenExpired&&(
+      {(!token||tokenExpired)&&(
         <div style={{position:'fixed',top:0,left:0,right:0,zIndex:150,background:'var(--red)',color:'#fff',padding:'calc(var(--safe-t) + 10px) 16px 10px',display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,boxShadow:'0 2px 12px rgba(0,0,0,0.2)'}}>
           <div>
             <div style={{fontSize:13,fontWeight:700}}>⚠️ Sessão expirada</div>
@@ -4151,9 +4262,27 @@ function App(){
       {showQuit&&<QuitacaoModal onClose={()=>{setShowQuit(false);setQuitPreMonth(null);}} onSave={handleSave} debt={debtTotal} data={data} preSelMonth={quitPreMonth}/>}
       {editEntry&&<EditModal entry={editEntry} onClose={()=>setEditEntry(null)} onSave={(updated)=>handleEdit(editEntry,updated)} onDelete={handleDelete} catVersion={catVersion}/>}
       {showCatMgr&&<CategoriasModal onClose={()=>setShowCatMgr(false)} onChange={()=>setCatVersion(v=>v+1)} data={data}/>}
-      {toast&&<div className={`toast ${toast.type||'ok'}`}>{toast.msg}</div>}
+      {toast&&<div key={toast.id} className={`toast ${toast.type||'ok'}`}>{toast.msg}</div>}
     </>
   );
+}
+
+// Se uma tela falhar, mostra um aviso com saída em vez de deixar o app em branco
+class ErrorBoundary extends React.Component{
+  constructor(props){super(props);this.state={failed:false};}
+  static getDerivedStateFromError(){return{failed:true};}
+  componentDidCatch(e){console.error(e);}
+  render(){
+    if(!this.state.failed)return this.props.children;
+    return(
+      <div style={{margin:'auto',padding:24,textAlign:'center'}}>
+        <div style={{fontSize:34,marginBottom:12}}>⚠️</div>
+        <div style={{fontSize:18,fontWeight:800,marginBottom:8}}>Algo deu errado nesta tela</div>
+        <div style={{fontSize:14,color:'var(--text2)',marginBottom:20}}>O que já foi salvo continua na sua planilha.</div>
+        <button onClick={()=>location.reload()} style={{padding:'13px 24px',background:'var(--accent)',color:'#fff',borderRadius:14,fontSize:15,fontWeight:700}}>Reabrir o app</button>
+      </div>
+    );
+  }
 }
 
 // Load Google Identity Services then render
@@ -4162,11 +4291,12 @@ function loadGIS(cb){
   const s=document.createElement('script');
   s.src='https://accounts.google.com/gsi/client';
   s.onload=cb;
+  s.onerror=showLoadError;
   document.head.appendChild(s);
 }
 
 loadGIS(()=>{
-  ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+  ReactDOM.createRoot(document.getElementById('root')).render(<ErrorBoundary><App/></ErrorBoundary>);
 });
 </script>
 </body>
