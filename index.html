@@ -830,7 +830,22 @@ function evalCalcExpr(expr){
 const modalStack=[];
 let ignorePops=0;
 let pendingBacks=0;
+// Atalho do widget do Android: o endereço terminado em #novo abre o formulário de gasto.
+// Se já houver um formulário aberto, ele continua como está, com o que foi digitado.
+function consumeNewExpenseLink(){
+  if(location.hash!=='#novo')return false;
+  history.replaceState({modalDepth:modalStack.length},'',location.pathname+location.search);
+  return true;
+}
+const openedByNewExpenseLink=consumeNewExpenseLink();
+function onNewExpenseLink(){
+  if(!consumeNewExpenseLink())return false;
+  window.dispatchEvent(new Event('newexpense'));
+  return true;
+}
+window.addEventListener('hashchange',onNewExpenseLink);
 window.addEventListener('popstate',()=>{
+  if(onNewExpenseLink())return;
   if(ignorePops>0){
     ignorePops--;
     // Se outro modal abriu enquanto este fechava, repõe a entrada dele no histórico
@@ -1497,6 +1512,13 @@ function AddModal({onClose,onSave,onSaveCofrinho,cofrinhoData=[],defaultPessoa,d
     return Math.abs(d.net)>=0.01;
   });
   const [quitMonth,setQuitMonth]=useState(pendingMonths.length>0?pendingMonths[0]:'');
+  // Aberto pelo atalho, o formulário pode aparecer antes dos lançamentos carregarem
+  const hadData=useRef(!!data?.length);
+  useEffect(()=>{
+    if(hadData.current||!data?.length)return;
+    hadData.current=true;
+    setQuitMonth(m=>m||pendingMonths[0]||'');
+  },[data]);
   const quitDebt=quitMonth?calcDebt(data.filter(r=>debtMk(r)===quitMonth)):debt;
 
   function save(){
@@ -3883,7 +3905,7 @@ function App(){
   const [data,setData]=useState([]);
   const [pessoa,setPessoa]=useState(()=>localStorage.getItem('gastos_pessoa')||'Lindito');
   const [theme,setTheme]=useState(()=>localStorage.getItem('gastos_theme')||'light');
-  const [showAdd,setShowAdd]=useState(false);
+  const [showAdd,setShowAdd]=useState(openedByNewExpenseLink);
   const [addMode,setAddMode]=useState('gasto'); // modo inicial ao abrir o modal de adicionar
   const [showQuit,setShowQuit]=useState(false);
   const [quitPreMonth,setQuitPreMonth]=useState(null);
@@ -4075,6 +4097,12 @@ function App(){
     signOut();
     setData([]);setBudgetData({});setCofrinhoData([]);setIgnoredRows([]);
   }
+
+  useEffect(()=>{
+    const open=()=>{if(modalStack.length===0){setAddMode('gasto');setShowAdd(true);}};
+    window.addEventListener('newexpense',open);
+    return()=>window.removeEventListener('newexpense',open);
+  },[]);
 
   const debtTotal=calcDebt(data);
 
