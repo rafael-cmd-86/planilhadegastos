@@ -8,6 +8,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Gastos">
 <link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <title>Gastos Mensais</title>
 <template id="__bundler_thumbnail">
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80">
@@ -109,6 +111,11 @@ input,select,textarea{font-family:inherit;color:var(--text);background:transpare
 .sync-bar{position:fixed;top:0;left:0;right:0;background:var(--accent);color:#fff;font-size:12px;font-weight:600;padding:calc(var(--safe-t) + 6px) 16px 6px;text-align:center;z-index:150;animation:slideDown 0.3s ease}
 @keyframes slideDown{from{transform:translateY(-100%)}to{transform:translateY(0)}}
 .conflict-banner{background:var(--amber);color:#000;padding:10px 16px;border-radius:12px;margin-bottom:12px;font-size:13px;font-weight:600}
+/* Ajustes só para iPhone/iPad (classe "ios" colocada no <html> ao abrir) */
+.ios input[type="date"],.ios input[type="month"]{min-width:0;max-width:100%;min-height:48px}
+.ios input::-webkit-date-and-time-value{text-align:left}
+.ios button,.ios a{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.ios button{-webkit-user-select:none;user-select:none}
 </style>
 </head>
 <body>
@@ -219,6 +226,39 @@ function CurrencyInput({value,onChange,inputRef,className='val-input',placeholde
 
 // ── Sheets API ────────────────────────────────────────────────────────────────
 const SHEETS_SCOPE='https://www.googleapis.com/auth/spreadsheets';
+
+// ── iPhone / iPad ─────────────────────────────────────────────────────────────
+const IS_IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const IS_IOS_APP=IS_IOS&&(navigator.standalone===true||window.matchMedia('(display-mode: standalone)').matches);
+if(IS_IOS)document.documentElement.classList.add('ios');
+
+// Login por redirecionamento: alternativa para quando a janela do Google não
+// consegue devolver o acesso ao app instalado na Tela de Início do iPhone.
+const REDIRECT_STATE_KEY='g_redirect_state';
+let redirectLoginError='';
+function redirectUri(){return location.origin+location.pathname.replace(/index\.html$/,'');}
+function startRedirectLogin(clientId){
+  const state=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+  localStorage.setItem(REDIRECT_STATE_KEY,state);
+  location.assign('https://accounts.google.com/o/oauth2/v2/auth?'+new URLSearchParams({
+    client_id:clientId,redirect_uri:redirectUri(),response_type:'token',
+    scope:SHEETS_SCOPE,state,prompt:'select_account'
+  }));
+}
+// Ao voltar do Google, guarda o acesso e limpa o endereço. Roda antes do app abrir.
+(function finishRedirectLogin(){
+  const p=new URLSearchParams(location.hash.slice(1));
+  if(!p.has('state')||!(p.has('access_token')||p.has('error')))return;
+  const expected=localStorage.getItem(REDIRECT_STATE_KEY);
+  localStorage.removeItem(REDIRECT_STATE_KEY);
+  history.replaceState(null,'',location.pathname+location.search);
+  if(!expected||p.get('state')!==expected){redirectLoginError='Não foi possível confirmar o login. Tente de novo.';return;}
+  if(!p.get('access_token')){redirectLoginError='O login não foi concluído. Tente de novo.';return;}
+  const expiry=Date.now()+(parseInt(p.get('expires_in')||3600)-60)*1000;
+  const payload=JSON.stringify({token:p.get('access_token'),expiry});
+  sessionStorage.setItem('g_tok_v1',payload);
+  localStorage.setItem('g_tok_v1',payload);
+})();
 const SHEET_NAME='Base de dados';
 
 class SheetsDB {
@@ -456,6 +496,8 @@ function useGoogleAuth(clientId){
 
   // Tenta obter um token sem interação do usuário (consentimento já concedido antes)
   function trySilent(){
+    // No iPhone o Safari bloqueia janelas abertas sem toque; lá o login é pelo botão
+    if(IS_IOS)return;
     if(!clientRef.current)return;
     silentTriedRef.current=true;
     try{clientRef.current.requestAccessToken({prompt:''});}catch{}
@@ -1066,7 +1108,7 @@ function SetupScreen({onDone}){
 }
 
 // ── Authentication Gate ───────────────────────────────────────────────────────
-function AuthGate({onSignIn,onReconfigure,loading}){
+function AuthGate({onSignIn,onReconfigure,loading,clientId}){
   return(
     <div style={{flex:1,overflow:'auto',display:'flex',flexDirection:'column',justifyContent:'center',padding:'32px 24px',paddingTop:'calc(32px + var(--safe-t))',paddingBottom:'calc(32px + var(--safe-b))'}}>
       <div style={{fontSize:34,marginBottom:16}}>🔐</div>
@@ -1078,6 +1120,12 @@ function AuthGate({onSignIn,onReconfigure,loading}){
         style={{width:'100%',padding:'15px',background:'var(--accent)',color:'#fff',borderRadius:14,fontSize:15,fontWeight:700,opacity:loading?0.65:1}}>
         {loading?'Conectando...':'🔑 Entrar com Google'}
       </button>
+      {IS_IOS_APP&&(
+        <button onClick={()=>startRedirectLogin(clientId)} style={{width:'100%',padding:'14px',marginTop:10,background:'var(--accent-bg)',color:'var(--accent)',borderRadius:14,fontSize:14,fontWeight:700}}>
+          Não funcionou? Entrar de outro jeito
+        </button>
+      )}
+      {redirectLoginError&&<div style={{marginTop:12,fontSize:13,color:'var(--red)',fontWeight:600,textAlign:'center'}}>{redirectLoginError}</div>}
       <button onClick={onReconfigure} style={{width:'100%',padding:'14px',marginTop:10,background:'var(--bg3)',color:'var(--text2)',borderRadius:14,fontSize:14,fontWeight:700}}>
         ⚙️ Alterar configuração da planilha
       </button>
@@ -3926,7 +3974,7 @@ function App(){
   const debtTotal=calcDebt(data);
 
   if(!setupDone)return(<SetupScreen onDone={()=>setSetupDone(true)}/>);
-  if(!token)return(<AuthGate onSignIn={signIn} onReconfigure={()=>setSetupDone(false)} loading={loading}/>);
+  if(!token)return(<AuthGate onSignIn={signIn} clientId={clientId} onReconfigure={()=>setSetupDone(false)} loading={loading}/>);
 
   const tabs=[
     {id:'home',icon:'🏠',label:'Início'},
