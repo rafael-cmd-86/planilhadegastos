@@ -279,7 +279,7 @@ function fmtMoneyMask(numStr){
   if(!numStr||isNaN(n))return'';
   return n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 }
-function CurrencyInput({value,onChange,inputRef,className='val-input',placeholder='0,00',style}){
+function CurrencyInput({value,onChange,inputRef,className='val-input',placeholder='0,00',style,label}){
   const display=fmtMoneyMask(value);
   function handle(e){
     const digits=(e.target.value||'').replace(/\D/g,'');
@@ -296,6 +296,7 @@ function CurrencyInput({value,onChange,inputRef,className='val-input',placeholde
       type="text"
       inputMode="numeric"
       placeholder={placeholder}
+      aria-label={label}
       value={display}
       onChange={handle}
       style={style}
@@ -2772,7 +2773,86 @@ function CategoriaItensTrend({data,pessoa,allMs}){
 }
 
 // ── Home Screen ───────────────────────────────────────────────────────────────
-function Home({data,pessoa,setPessoa,budgetData,setBudgetData,cofrinhoData=[],syncStatus,syncBudgetToSheets,saveMetasToSheets,onRefresh,onAddReceita}){
+// ── Valores estimados ─────────────────────────────────────────────────────────
+// Um lançamento é estimado enquanto a descrição tiver "(previsto)" ou "(estimado)".
+// Ao confirmar ou corrigir o valor, a marca sai da descrição e ele deixa de estar pendente.
+const MARCA_ESTIMADO=/\s*\((?:previst|estimad)[oa]\)/gi;
+function semMarcaEstimado(desc){return desc.replace(MARCA_ESTIMADO,'').trim();}
+function isEstimado(r){return r.desc.search(MARCA_ESTIMADO)>=0;}
+
+function LinhaValor({r,estimado,busy,salvando,onSalvar,onAbrir}){
+  const original=r.valor.toFixed(2);
+  const [valor,setValor]=useState(original);
+  const mudou=valor!==original;
+  const podeSalvar=!busy&&parseFloat(valor)>0;
+  const nome=semMarcaEstimado(r.desc)||r.desc;
+  return(
+    <div style={{padding:'10px 0',borderTop:'1px solid var(--border)'}}>
+      <button onClick={onAbrir} style={{display:'block',width:'100%',textAlign:'left',marginBottom:6}}>
+        <div style={{fontSize:13,fontWeight:700,color:'var(--text)',overflowWrap:'anywhere'}}>{getCatEmoji(r.categoria)} {nome}</div>
+        <div style={{fontSize:11,color:'var(--text2)',marginTop:2}}>{fmtDate(r.date)} · <span style={{color:PERSON_COLOR[r.deQuem]||'var(--text2)',fontWeight:700}}>{r.deQuem||'sem dono'}</span> · ✎ detalhes</div>
+      </button>
+      <div style={{display:'flex',gap:8,alignItems:'center'}}>
+        <div style={{flex:1,minWidth:0,display:'flex',alignItems:'center',gap:6,padding:'0 12px',background:'var(--bg3)',border:`1.5px solid ${mudou?'var(--accent)':'var(--border)'}`,borderRadius:10}}>
+          <span style={{fontSize:12,color:'var(--text2)',fontWeight:700}}>R$</span>
+          <CurrencyInput className="" value={valor} onChange={setValor} label={`Valor de ${nome}`} style={{flex:1,minWidth:0,width:'100%',padding:'10px 0',background:'transparent',border:'none',outline:'none',fontSize:16,fontWeight:700,color:'var(--text)'}}/>
+        </div>
+        {(estimado||mudou)&&(
+          <button onClick={()=>onSalvar({...r,valor:mudou?parseFloat(valor):r.valor,desc:nome})} disabled={!podeSalvar} style={{padding:'11px 14px',borderRadius:10,fontSize:12,fontWeight:700,whiteSpace:'nowrap',background:mudou?'var(--accent)':'var(--bg2)',color:mudou?'#fff':'var(--green)',border:`1.5px solid ${mudou?'var(--accent)':'var(--green)'}`,opacity:podeSalvar?1:0.5}}>
+            {salvando?'Salvando...':mudou?'Salvar':'✓ Está certo'}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// Lista de lançamentos com o valor editável ali mesmo
+function ListaValores({rows,onEdit,onSaveEdit}){
+  const [saving,run]=useSaving(()=>{});
+  const [atual,setAtual]=useState(null);
+  const vistos={};
+  return rows.map(r=>{
+    // Linhas idênticas têm a mesma _key: o contador as diferencia
+    const n=vistos[r._key]=(vistos[r._key]||0)+1,key=r._key+n;
+    return<LinhaValor key={key} r={r} estimado={isEstimado(r)} busy={saving} salvando={saving&&atual===key}
+      onAbrir={()=>onEdit(r)} onSalvar={novo=>{setAtual(key);run(()=>onSaveEdit(r,novo));}}/>;
+  });
+}
+
+function RevisarCard({rows,mes,onEdit,onSaveEdit}){
+  const grupos=[['Ganhos',rows.filter(r=>r.categoria==='Receita')],['Contas',rows.filter(r=>r.categoria!=='Receita')]].filter(([,l])=>l.length);
+  if(!grupos.length)return null;
+  return(
+    <div className="card" style={{marginBottom:12,borderLeft:'4px solid var(--amber)'}}>
+      <div style={{fontSize:15,fontWeight:800,color:'var(--amber)'}}>⚠️ {rows.length} {rows.length===1?'valor estimado':'valores estimados'} para revisar</div>
+      <div style={{fontSize:12,color:'var(--text2)',lineHeight:1.5,margin:'4px 0 12px'}}>{mlabel(mes)}. Corrija o valor e salve, ou toque em "Está certo". A planilha é atualizada na hora.</div>
+      {grupos.map(([nome,lista])=>(
+        <div key={nome} style={{marginBottom:8}}>
+          <div style={{display:'flex',justifyContent:'space-between',fontSize:12,fontWeight:700,color:'var(--text2)',marginBottom:6}}>
+            <span>{nome}</span><span>{fmt(lista.reduce((s,r)=>s+r.valor,0))}</span>
+          </div>
+          <ListaValores rows={lista} onEdit={onEdit} onSaveEdit={onSaveEdit}/>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function GanhosCard({rows,mes,onEdit,onSaveEdit}){
+  const estimados=rows.filter(isEstimado),certos=rows.filter(r=>!isEstimado(r));
+  const soma=l=>l.reduce((s,r)=>s+r.valor,0);
+  return(
+    <div className="card" style={{marginBottom:12,borderLeft:'4px solid var(--green)'}}>
+      <ST action={<span style={{fontSize:15,fontWeight:800,color:'var(--green)'}}>{fmt(soma(rows))}</span>}>💰 Ganhos · {mlabel(mes)}</ST>
+      {!rows.length&&<div style={{fontSize:13,color:'var(--text2)'}}>Nenhum ganho lançado neste mês.</div>}
+      {estimados.length>0&&<div style={{fontSize:12,color:'var(--text2)',lineHeight:1.5,marginBottom:certos.length?10:0}}>{certos.length?`Inclui ${fmt(soma(estimados))} em valores estimados`:'Todos os ganhos deste mês são estimados'}, na lista para revisar acima.</div>}
+      <ListaValores rows={certos} onEdit={onEdit} onSaveEdit={onSaveEdit}/>
+    </div>
+  );
+}
+
+function Home({data,pessoa,setPessoa,onEdit,onSaveEdit,budgetData,setBudgetData,cofrinhoData=[],syncStatus,syncBudgetToSheets,saveMetasToSheets,onRefresh,onAddReceita}){
   const [selM,setSelM]=useState(today().slice(0,7));
   const [showBudget,setShowBudget]=useState(false);
   const [showMetas,setShowMetas]=useState(false);
@@ -2820,6 +2900,10 @@ function Home({data,pessoa,setPessoa,budgetData,setBudgetData,cofrinhoData=[],sy
     if(!catMap[r.categoria])catMap[r.categoria]=0;
     catMap[r.categoria]+=(r.deQuem==='Conjunto'&&pessoa!=='Conjunto')?r.valor/2:r.valor;
   }
+  // Valores inteiros, sem dividir os do Conjunto: é o que está na célula da planilha
+  const porData=(a,b)=>a.date<b.date?-1:a.date>b.date?1:a._row-b._row;
+  const estimados=catRows.filter(r=>!r.virtual&&isEstimado(r)).sort(porData);
+  const ganhos=catRows.filter(r=>r.categoria==='Receita').sort(porData);
   const cats=Object.entries(catMap).sort((a,b)=>b[1]-a[1]);
   const catTotal=cats.reduce((s,[,v])=>s+v,0);
 
@@ -2854,6 +2938,8 @@ function Home({data,pessoa,setPessoa,budgetData,setBudgetData,cofrinhoData=[],sy
       <div style={{marginBottom:14}}>
         <MonthSelect value={selM} onChange={setSelM} months={[...new Set([...allMs,selM,currentMk()])].sort().reverse()} accentColor={pColor}/>
       </div>
+
+      <RevisarCard rows={estimados} mes={selM} onEdit={onEdit} onSaveEdit={onSaveEdit}/>
 
       {/* Hero: Quanto posso gastar (remaining budget for month) */}
       {totalIncome>0&&(()=>{
@@ -2947,6 +3033,8 @@ function Home({data,pessoa,setPessoa,budgetData,setBudgetData,cofrinhoData=[],sy
         </div>
         {totalIncome>0&&<div style={{marginTop:12}}><HBar value={gasto} max={totalIncome} color={over?'var(--red)':pColor}/>{over&&<div style={{fontSize:11,color:'var(--red)',fontWeight:700,marginTop:4}}>⚠️ Acima em {fmt(-restante)}</div>}</div>}
       </div>
+
+      <GanhosCard rows={ganhos} mes={selM} onEdit={onEdit} onSaveEdit={onSaveEdit}/>
 
       {/* Ações rápidas: adicionar receita (salva como lançamento "Receita" na planilha) e definir orçamento */}
       <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,marginBottom:12}}>
@@ -3827,6 +3915,7 @@ function Historico({data,pessoa:defaultPessoa,onEdit,onRefresh,syncStatus}){
             <div style={{fontSize:10,color:'var(--text2)',marginTop:2}}>
               {fmtDate(r.date)} · <span style={{color:PERSON_COLOR[r.deQuem]||'var(--text2)',fontWeight:700}}>{r.deQuem}</span>
               {r.subcategoria&&<span style={{marginLeft:4,background:getCatColor(r.categoria)+'22',color:'var(--text)',padding:'1px 5px',borderRadius:4,fontSize:9.5,fontWeight:600}}>{r.subcategoria}</span>}
+              {isEstimado(r)&&<span style={{marginLeft:4,color:'var(--text)',border:'1px solid var(--amber)',padding:'0 5px',borderRadius:4,fontSize:10,fontWeight:700}}>a revisar</span>}
               {r.categoria==='Quitação'&&<span style={{marginLeft:4,background:'var(--conj-bg)',color:'var(--conj)',padding:'1px 5px',borderRadius:4,fontSize:10,fontWeight:700}}>quitação</span>}
               {(r.forma||r.instituicao)&&<span style={{marginLeft:4,background:'var(--bg3)',color:'var(--text2)',padding:'1px 5px',borderRadius:4,fontSize:9.5,fontWeight:600}}>💳 {[r.forma,r.instituicao].filter(Boolean).join(' · ')}</span>}
             </div>
@@ -4467,6 +4556,8 @@ function App(){
   }
 
   function handleEdit(entry,updated){
+    // Corrigir o valor de um lançamento estimado também o tira da lista para revisar
+    if(isEstimado(entry)&&updated.valor!==entry.valor)updated={...updated,desc:semMarcaEstimado(updated.desc)||updated.desc};
     return saveToSheets(()=>db.update(entry,updated),loadRows,'✓ Atualizado na planilha!','Erro ao atualizar na planilha.');
   }
 
@@ -4554,7 +4645,7 @@ function App(){
 
   return(
     <>
-      {tab==='home'&&<Home data={data} pessoa={pessoa} setPessoa={setPessoa} budgetData={budgetData} setBudgetData={setBudgetData} cofrinhoData={cofrinhoData} syncStatus={syncStatus} syncBudgetToSheets={syncBudgetToSheets} saveMetasToSheets={saveMetasToSheets} onRefresh={()=>syncAll()} onAddReceita={()=>{setAddMode('receita');setShowAdd(true);}}/>}
+      {tab==='home'&&<Home data={data} onEdit={setEditEntry} onSaveEdit={handleEdit} pessoa={pessoa} setPessoa={setPessoa} budgetData={budgetData} setBudgetData={setBudgetData} cofrinhoData={cofrinhoData} syncStatus={syncStatus} syncBudgetToSheets={syncBudgetToSheets} saveMetasToSheets={saveMetasToSheets} onRefresh={()=>syncAll()} onAddReceita={()=>{setAddMode('receita');setShowAdd(true);}}/>}
       {tab==='saldos'&&<Saldos data={data} onQuit={(m)=>{setQuitPreMonth(m||null);setShowQuit(true);}} onRefresh={()=>syncAll()} syncStatus={syncStatus}/>}
       {tab==='cofrinhos'&&<Cofrinhos cofrinhoData={cofrinhoData} onWithdraw={handleCofrinho} onDeposit={()=>{setAddMode('cofrinho');setShowAdd(true);}} onRefresh={()=>syncAll()} syncStatus={syncStatus}/>}
       {tab==='historico'&&<Historico data={histData} pessoa={pessoa} onEdit={setEditEntry} onRefresh={()=>syncAll()} syncStatus={syncStatus}/>}
